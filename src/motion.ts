@@ -37,6 +37,16 @@ export function rise(tl: gsap.core.Timeline, targets: Element[] | NodeListOf<Ele
   return tl.to(targets, { y: 0, autoAlpha: 1, stagger: each, duration: 0.14, ease: 'power2.out' }, at)
 }
 
+// Scenes set their own heights once fonts arrive, which can be after ScrollTrigger first measured the page.
+let remeasure = 0
+function remeasureSoon() {
+  clearTimeout(remeasure)
+  remeasure = window.setTimeout(() => {
+    ScrollTrigger.sort()
+    ScrollTrigger.refresh()
+  }, 60)
+}
+
 type Setup = (root: HTMLElement, wide: boolean) => void | (() => void)
 
 /** Runs a section's scroll choreography once fonts are measured, and again when the layout flips. */
@@ -51,6 +61,7 @@ export function useScene<T extends HTMLElement>(setup: Setup) {
       const root = ref.current
       mm.add({ wide: '(min-width: 861px)', narrow: '(max-width: 860px)' }, ctx =>
         setup(root, Boolean(ctx.conditions?.wide)), root)
+      remeasureSoon()
     })
     return () => {
       live = false
