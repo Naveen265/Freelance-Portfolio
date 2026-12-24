@@ -233,11 +233,12 @@ export function buildCircuit(coarse: boolean) {
     new BoxGeometry(0.6, 7.4, 0.7).translate(-9, 3.7, 0),
     new BoxGeometry(0.6, 7.4, 0.7).translate(9, 3.7, 0),
   ]
-  const lamps = [-2, -1, 0, 1, 2].flatMap(i => [0, 1].map(j => new CylinderGeometry(0.3, 0.3, 0.12, 20).rotateX(Math.PI / 2).translate(i * 1.5, 6.2 - j * 0.78, 0.4)))
+  const lamps = [-2, -1, 0, 1, 2].map(i => new Mesh(
+    mergeGeometries([0, 1].map(j => new CylinderGeometry(0.3, 0.3, 0.12, 20).rotateX(Math.PI / 2).translate(i * 1.5, 6.2 - j * 0.78, 0.4).toNonIndexed()))!,
+    flat({ color: ORANGE, fog: false })))
   const pods = [-2, -1, 0, 1, 2].map(i => new BoxGeometry(1, 1.75, 0.5).translate(i * 1.5, 5.8, 0.1))
   const start = new Mesh(mergeGeometries([...gantry, ...pods].map(g => g.toNonIndexed()))!, flat({ color: '#26262A' }))
-  const glow = new Mesh(mergeGeometries(lamps.map(g => g.toNonIndexed()))!, flat({ color: ORANGE, fog: false }))
-  for (const m of [start, glow]) {
+  for (const m of [start, ...lamps]) {
     m.position.copy(gantryAt)
     m.quaternion.copy(face(gantryAt, basis(-0.01, 0, 0)))
     scene.add(m)
@@ -398,5 +399,10 @@ export function buildCircuit(coarse: boolean) {
     shadow.visible = k < 0.2
   }
 
-  return { scene, shadow, rush, light, boardsAt }
+  /** How many of the start lights are on. */
+  function startLights(on: number) {
+    lamps.forEach((lamp, i) => lamp.material.color.set(i < on ? ORANGE : '#3A3A3F'))
+  }
+
+  return { scene, shadow, rush, light, startLights, boardsAt }
 }

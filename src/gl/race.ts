@@ -38,7 +38,7 @@ export function createRace(car: Car, circuit: Circuit) {
     pointAt(0.997, p)
     headingAt(0.997, h)
     Object.assign(me, { x: p.x, z: p.z, heading: Math.atan2(h.z, h.x), v: 0, steer: 0, index: SAMPLES - 3, checkpoint: 0, shake: 0 })
-    Object.assign(drive, { lapStart: 0, lap: 0, speed: 0, off: false, wrongWay: false })
+    Object.assign(drive, { lapStart: 0, lap: 0, speed: 0, steer: 0, throttle: 0, off: false, wrongWay: false })
     camera.up.copy(UP)
     chaseEye.set(p.x - h.x * 11, 3.4, p.z - h.z * 11)
     chaseLook.set(p.x + h.x * 10, 1.2, p.z + h.z * 10)
@@ -95,6 +95,8 @@ export function createRace(car: Car, circuit: Circuit) {
     drive.off = off
     drive.lap = lap
     drive.speed = me.v
+    drive.steer = me.steer
+    drive.throttle = throttle ? 1 : 0
   }
 
   function update(now: number, dt: number, aspect: number) {
@@ -138,6 +140,7 @@ export function createRace(car: Car, circuit: Circuit) {
     car.root.scale.setScalar(1 + rise ** 2 * 7)
     car.root.updateMatrixWorld()
     car.spinners.forEach(s => { s.rotation.z = -roll })
+    car.flap(Math.min(1, Math.abs(speed) / 75), now / 1000)
     car.steerers.forEach(s => { s.rotation.y = -steer * 0.34 })
     circuit.shadow.position.set(p.x, 0.045, p.z)
     circuit.shadow.rotation.y = angle
@@ -179,6 +182,7 @@ export function createRace(car: Car, circuit: Circuit) {
     }
     circuit.rush(car.root.matrixWorld, rise > 0.05 ? 0 : Math.abs(speed), dt)
     circuit.light(rise)
+    circuit.startLights(view.driving ? drive.lights : 5)
   }
 
   return { camera, update, nearStop: () => stops.findIndex(s => Math.abs(s - shownLap) < 0.02) }

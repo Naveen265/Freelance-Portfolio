@@ -120,7 +120,7 @@ export default function Hero() {
       <section className="hero" id="top" data-tone="orange" ref={root}>
         <div className="hero-stage">
           <h1 className="sr-only">Naveen John Kennedy, Full Stack and Applied AI Engineer, founder of innestolabs</h1>
-          <img className="hero-still" src="/portrait.webp" alt="" />
+          <img className="hero-still" src="/me-split.webp" alt="" />
           <div className="hero-side hero-left">
             <p>Based in Chennai, founder of innestolabs. In love with fast cars and clean code.</p>
           </div>

@@ -16,12 +16,22 @@ import { hand, view } from './view'
 
 const DISTANCE = 1 / Math.tan((15 * Math.PI) / 180)
 
-/** Hand-placed relief for this one photo: skull, nose, chest. Returns local z. */
-function relief(u: number, v: number) {
-  const head = Math.max(0, 1 - ((u - 0.512) / 0.15) ** 2 - ((v - 0.63) / 0.27) ** 2)
-  const nose = Math.exp(-(((u - 0.495) / 0.018) ** 2 + ((v - 0.585) / 0.045) ** 2))
-  const chest = Math.exp(-(((u - 0.56) / 0.24) ** 2 + ((v - 0.08) / 0.26) ** 2))
-  return head ** 0.75 * 0.13 + nose * 0.022 + chest * 0.07
+export type Portrait = Record<'human' | 'machine' | 'depth', HTMLImageElement>
+type Relief = (u: number, v: number) => number
+
+/** Reads the portrait's depth map, smoothly, as local z: ears at 0, the tip of the nose nearest. */
+function readDepth(map: HTMLImageElement): Relief {
+  const { data, width, height } = rasterise([384, 256], 1, c => c.drawImage(map, 0, 0, 384, 256))
+  const at = (x: number, y: number) =>
+    data[(Math.min(height - 1, Math.max(0, y)) * width + Math.min(width - 1, Math.max(0, x))) * 4] / 255
+  return (u, v) => {
+    const x = u * width - 0.5
+    const y = (1 - v) * height - 0.5
+    const [i, j] = [Math.floor(x), Math.floor(y)]
+    const [s, t] = [x - i, y - j]
+    const d = (at(i, j) * (1 - s) + at(i + 1, j) * s) * (1 - t) + (at(i, j + 1) * (1 - s) + at(i + 1, j + 1) * s) * t
+    return (d - 0.5) * 0.4
+  }
 }
 
 function rasterise(size: [number, number], scale: number, paint: (c: CanvasRenderingContext2D) => void) {
@@ -82,7 +92,7 @@ function extrude(size: [number, number], depth: number, paint: (c: CanvasRenderi
  * Cuts the photo into interlocking chevrons with the proportions of the K in the logo.
  * Neighbours share vertices, so the mosaic is seamless until a piece moves.
  */
-function chevronMosaic(covered: (u: number, v: number) => boolean, rows: number) {
+function chevronMosaic(covered: (u: number, v: number) => boolean, relief: Relief, rows: number) {
   const h = 1 / rows
   const arm = h * 0.34
   const point = h * 0.3
@@ -127,7 +137,7 @@ function chevronMosaic(covered: (u: number, v: number) => boolean, rows: number)
 const breathe = () => new Promise<void>(done => setTimeout(done, 16))
 
 /** Builds everything up front, reporting each finished job so the loader's lights are honest. */
-export async function createStage(canvas: HTMLCanvasElement, photo: HTMLImageElement, done: (job: 'car' | 'circuit') => void) {
+export async function createStage(canvas: HTMLCanvasElement, { human, machine, depth }: Portrait, done: (job: 'car' | 'circuit') => void) {
   const coarse = matchMedia('(pointer: coarse)').matches
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, stencil: false, powerPreference: 'high-performance' })
   renderer.setClearColor(0, 0)
@@ -135,11 +145,15 @@ export async function createStage(canvas: HTMLCanvasElement, photo: HTMLImageEle
   const camera = new PerspectiveCamera(30, 1, 0.05, 30)
   camera.position.z = DISTANCE
 
-  const photoTexture = new Texture(photo)
-  photoTexture.premultiplyAlpha = true
-  photoTexture.minFilter = LinearFilter
-  photoTexture.generateMipmaps = false
-  photoTexture.needsUpdate = true
+  const [humanTexture, machineTexture] = [human, machine].map(image => {
+    const texture = new Texture(image)
+    texture.premultiplyAlpha = true
+    texture.minFilter = LinearFilter
+    texture.generateMipmaps = false
+    texture.needsUpdate = true
+    return texture
+  })
+  const relief = readDepth(depth)
 
   const options = { type: HalfFloatType, depthBuffer: false }
   let trailA = new WebGLRenderTarget(320, 200, options)
@@ -178,13 +192,14 @@ export async function createStage(canvas: HTMLCanvasElement, photo: HTMLImageEle
   flockScene.add(flock)
   renderer.autoClear = false
 
-  const sample = rasterise([384, 256], 1, c => c.drawImage(photo, 0, 0, 384, 256))
+  const [sample, machineSample] = [human, machine].map(image => rasterise([384, 256], 1, c => c.drawImage(image, 0, 0, 384, 256)))
   const covered = (u: number, v: number) => {
     const x = Math.min(383, Math.max(0, Math.round(u * 384)))
     const y = Math.min(255, Math.max(0, Math.round((1 - v) * 256)))
-    return sample.data[(y * 384 + x) * 4 + 3] > 0
+    const alpha = (y * 384 + x) * 4 + 3
+    return sample.data[alpha] + machineSample.data[alpha] > 0
   }
-  const mosaic = chevronMosaic(covered, coarse ? 20 : 24)
+  const mosaic = chevronMosaic(covered, relief, coarse ? 20 : 24)
   const portraitMaterial = new ShaderMaterial({
     vertexShader: portraitVertex,
     fragmentShader: portraitFragment,
@@ -192,7 +207,7 @@ export async function createStage(canvas: HTMLCanvasElement, photo: HTMLImageEle
     premultipliedAlpha: true,
     side: DoubleSide,
     uniforms: {
-      uPhoto: { value: photoTexture }, uBuild: { value: 0 }, uLoose: { value: 0 }, uGone: { value: 0 },
+      uHuman: { value: humanTexture }, uMachine: { value: machineTexture }, uTrail: { value: null }, uHover: { value: 0 }, uBuild: { value: 0 }, uLoose: { value: 0 }, uGone: { value: 0 },
       uEdge: { value: new Vector3(0.039, 0.039, 0.043) },
     },
   })
@@ -217,7 +232,7 @@ export async function createStage(canvas: HTMLCanvasElement, photo: HTMLImageEle
   })
   const buffers = {
     position: new Float32Array(count * 3), aKey: letters(count), aGraft: new Float32Array(count * 3),
-    aColor: new Float32Array(count * 3), aUv: new Float32Array(count * 2), aTraits: new Float32Array(count * 4),
+    aHuman: new Float32Array(count * 3), aMachine: new Float32Array(count * 3), aUv: new Float32Array(count * 2), aTraits: new Float32Array(count * 4),
   }
   for (let i = 0; i < count; i++) {
     const pixel = opaque[(Math.random() * opaque.length) | 0]
@@ -226,7 +241,8 @@ export async function createStage(canvas: HTMLCanvasElement, photo: HTMLImageEle
     const graft = pickGraft()
     buffers.position.set([(u - 0.5) * 1.5, v - 0.5, relief(u, v)], i * 3)
     buffers.aGraft.set(graft.position, i * 3)
-    buffers.aColor.set([0, 1, 2].map(k => sample.data[pixel * 4 + k] / 255), i * 3)
+    buffers.aHuman.set([0, 1, 2].map(k => sample.data[pixel * 4 + k] / 255), i * 3)
+    buffers.aMachine.set([0, 1, 2].map(k => machineSample.data[pixel * 4 + k] / 255), i * 3)
     buffers.aUv.set([u, v], i * 2)
     buffers.aTraits.set([Math.random(), 0, graft.accent, graft.wall], i * 4)
   }
@@ -242,7 +258,7 @@ export async function createStage(canvas: HTMLCanvasElement, photo: HTMLImageEle
       uPortraitIn: { value: matrices.portraitIn }, uKey: { value: matrices.key },
       uGraft: { value: matrices.graft },
       uShape: { value: 0 }, uBurst: { value: 0 }, uDock: { value: 1 }, uTime: { value: 0 }, uPixel: { value: 3 },
-      uPointer: { value: new Vector2() }, uReach: { value: 0 }, uAspect: { value: 1 },
+      uPointer: { value: new Vector2() }, uReach: { value: 0 }, uAspect: { value: 1 }, uTrail: { value: null }, uHover: { value: 0 },
     },
   })
   const points = new Points(cloud, pointsMaterial)
@@ -295,6 +311,8 @@ export async function createStage(canvas: HTMLCanvasElement, photo: HTMLImageEle
   const nowhere = new Vector4(2, 2, 2, 2)
   let aspect = 1
   let portraitHeight = 1.9
+  /** Narrow screens raise the portrait so the name crosses the neck, not the mouth. */
+  let portraitLift = 0
   let cssHeight = 1
   function resize() {
     const width = canvas.clientWidth
@@ -304,7 +322,8 @@ export async function createStage(canvas: HTMLCanvasElement, photo: HTMLImageEle
     renderer.setSize(width, cssHeight, false)
     camera.aspect = aspect
     camera.updateProjectionMatrix()
-    portraitHeight = Math.min(1.92, 3.41 * aspect)
+    portraitHeight = Math.min(1.92, 3.3 * aspect)
+    portraitLift = aspect > 0.95 ? 0 : 0.235
     trailMaterial.uniforms.uAspect.value = aspect
     flockMaterial.uniforms.uAspect.value = aspect
     formEdge = (document.querySelector('.contact-main')?.getBoundingClientRect().right ?? width * 0.56) / width + 0.005
@@ -323,14 +342,16 @@ export async function createStage(canvas: HTMLCanvasElement, photo: HTMLImageEle
       renderer.getPixelRatio() * cssHeight * (coarse ? 0.0058 : 0.0036) * Math.min(1, portraitHeight / 1.5)
   }
 
-  const pointer = { x: 0.62, y: 0.6, seen: -1e9 }
+  const pointer = { x: 0.62, y: 0.6, seen: -1e9, mouse: false }
   const soft = { x: 0, y: 0 }
   const last = new Vector2(0.62, 0.6)
   const onMove = (e: PointerEvent) => {
     pointer.x = e.clientX / innerWidth
     pointer.y = 1 - e.clientY / innerHeight
     pointer.seen = performance.now()
+    pointer.mouse = e.pointerType !== 'touch'
   }
+  const onLeave = () => { pointer.mouse = false }
 
   const place = new Vector3()
   const size = new Vector3()
@@ -388,11 +409,12 @@ export async function createStage(canvas: HTMLCanvasElement, photo: HTMLImageEle
     const contact = view.toContact
     const wide = aspect > 0.95
 
-    const idle = now - pointer.seen > 2600
+    // A mouse resting on the portrait keeps its place; only an absent one is left to wander.
+    const idle = now - pointer.seen > 2600 && !(pointer.mouse && contact < 0.5)
     if (idle) {
       // Left alone, the flock circles behind the portrait.
       const cx = contact > 0.5 && wide ? 0.75 : 0.5
-      pointer.x += (cx + Math.cos(time * 0.5) * (wide ? 0.24 : 0.42) - pointer.x) * 0.045
+      pointer.x += (cx + Math.cos(time * 0.5) * (wide ? 0.24 : contact > 0.5 ? 0.42 : 0.2) - pointer.x) * 0.045
       pointer.y += (0.56 + Math.sin(time * 0.5) * 0.24 - pointer.y) * 0.045
     }
     soft.x += ((pointer.x - 0.5) * 2 - soft.x) * 0.06
@@ -403,7 +425,7 @@ export async function createStage(canvas: HTMLCanvasElement, photo: HTMLImageEle
     t.uFrom.value.copy(last)
     t.uTo.value.lerpVectors(last, place.set(pointer.x, pointer.y, 0) as unknown as Vector2, 0.35)
     last.copy(t.uTo.value)
-    t.uRadius.value = (wide ? 0.3 : 0.16) + Math.min(speed * 0.5, 0.1)
+    t.uRadius.value = (wide ? 0.3 : 0.2) + Math.min(speed * 0.5, 0.1)
     t.uTime.value = time
     t.uPrev.value = trailA.texture
     renderer.setRenderTarget(trailB)
@@ -416,7 +438,7 @@ export async function createStage(canvas: HTMLCanvasElement, photo: HTMLImageEle
     const h = portraitHeight * (1 + view.push * 0.16)
     // The portrait stands on the key's face, so it shrinks and drifts with it.
     const { x: kx, y: ky, scale: ks } = onBoard ? board.spot : { x: 0, y: 0, scale: 1 }
-    compose(matrices.portraitIn, kx * aspect + (-0.012 * h - soft.x * 0.03) * ks, ky + (-1.03 + h / 2) * ks, 0, h * ks, nod, tilt)
+    compose(matrices.portraitIn, kx * aspect + (-0.012 * h - soft.x * 0.03) * ks, ky + (-1.03 + portraitLift * (1 - view.push) + h / 2) * ks, 0, h * ks, nod, tilt)
     const launching = view.launch > 0 && view.launch < 1
     if (launching) {
       const scale = Math.min(0.46, aspect * 0.3)
@@ -428,6 +450,7 @@ export async function createStage(canvas: HTMLCanvasElement, photo: HTMLImageEle
     if (launching) {
       car.spinners.forEach(w => { w.rotation.z = -spin })
       car.steerers.forEach(w => { w.rotation.y = 0 })
+      car.flap(0.8, time)
       car.root.matrixAutoUpdate = false
       car.root.matrix.copy(matrices.car)
       car.root.matrixWorldNeedsUpdate = true
@@ -448,6 +471,9 @@ export async function createStage(canvas: HTMLCanvasElement, photo: HTMLImageEle
     const gone = shape * 2
     portrait.visible = gone < 1 && burst < 0.02
     const u = portraitMaterial.uniforms
+    // The machine shows only under a mouse. Touch screens have none, so there it follows the wandering point.
+    u.uTrail.value = trailA.texture
+    u.uHover.value += ((pointer.mouse || coarse ? 1 : 0) - u.uHover.value) * 0.08
     u.uBuild.value = view.build
     // Stay whole until the dissolve is well under way, so no gaps open across the face.
     u.uLoose.value = Math.min(1, Math.max(0, (gone - 0.7) * 2.5))
@@ -455,6 +481,8 @@ export async function createStage(canvas: HTMLCanvasElement, photo: HTMLImageEle
 
     const p = pointsMaterial.uniforms
     p.uShape.value = shape
+    p.uTrail.value = trailA.texture
+    p.uHover.value = u.uHover.value
     p.uBurst.value = burst
     p.uDock.value = view.dock
     p.uTime.value = time
@@ -521,12 +549,14 @@ export async function createStage(canvas: HTMLCanvasElement, photo: HTMLImageEle
   const observer = new ResizeObserver(resize)
   observer.observe(canvas)
   addEventListener('pointermove', onMove, { passive: true })
+  document.documentElement.addEventListener('pointerleave', onLeave)
   frame = requestAnimationFrame(render)
 
   return () => {
     cancelAnimationFrame(frame)
     observer.disconnect()
     removeEventListener('pointermove', onMove)
+    document.documentElement.removeEventListener('pointerleave', onLeave)
     scene.traverse(o => {
       if (o instanceof Mesh || o instanceof Points) o.geometry.dispose()
     })

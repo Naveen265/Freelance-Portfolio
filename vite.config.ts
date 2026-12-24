@@ -1,6 +1,27 @@
-import { defineConfig } from 'vite'
+import { Readable } from 'node:stream'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 
+/** Runs the Netlify function behind Nioh on the dev server too, so the chat works on localhost. */
+const nioh = (): Plugin => ({
+  name: 'nioh-api',
+  configureServer(server) {
+    const { ANTHROPIC_API_KEY } = loadEnv(server.config.mode, server.config.root, 'ANTHROPIC_')
+    if (ANTHROPIC_API_KEY) process.env.ANTHROPIC_API_KEY ??= ANTHROPIC_API_KEY
+    server.middlewares.use('/api/nioh', async (req, res) => {
+      const { default: handler } = await server.ssrLoadModule('/netlify/functions/nioh.ts')
+      const reply: Response = await handler(new Request(`http://${req.headers.host}/api/nioh`, {
+        method: req.method,
+        headers: { origin: req.headers.origin ?? '' },
+        ...(req.method === 'POST' && { body: Readable.toWeb(req) as ReadableStream, duplex: 'half' }),
+      } as RequestInit))
+      res.writeHead(reply.status, Object.fromEntries(reply.headers))
+      if (reply.body) Readable.fromWeb(reply.body as Parameters<typeof Readable.fromWeb>[0]).pipe(res)
+      else res.end()
+    })
+  },
+})
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), nioh()],
 })

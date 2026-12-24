@@ -1,7 +1,21 @@
 import { useRef } from 'react'
+import { Mark } from '../brand'
 import { gsap, SplitText, useScene } from '../motion'
+import Refactor from './Refactor'
 
-const cargo = ['#FF4D2E', '#0A0A0B', '#0A0A0B', '#BDBDB6', '#0A0A0B', '#FF4D2E', '#0A0A0B', '#BDBDB6', '#0A0A0B']
+/** What the train carries. Every number is from the resume or a finished project. */
+const cargo = [
+  { big: '100,000+', small: 'people on the platform I led the frontend for', from: 'Zeb', paint: 'orange' },
+  { big: '25%', small: 'more efficient operations, with live updates', from: 'Zeb', paint: 'black' },
+  { big: '5', small: 'frontend engineers led', from: 'Zeb', paint: 'grey' },
+  { big: '1 million', small: 'people using the app I helped modernise', from: 'Avasoft', paint: 'black' },
+  { big: '2,000', small: 'US stores running it', from: 'Avasoft', paint: 'orange' },
+  { big: '150,000', small: 'lines of code we didn’t need', from: 'Avasoft', paint: 'grey' },
+  { big: '40%', small: 'fewer export errors', from: 'Avasoft', paint: 'black' },
+  { big: '5 minutes', small: 'for a building quote that took 3 hours', from: 'innestolabs', paint: 'orange' },
+  { big: '37 pages', small: 'and five businesses, in one website', from: 'innestolabs', paint: 'black' },
+  { big: '100 / 100', small: 'for accessibility on that site', from: 'innestolabs', paint: 'grey' },
+]
 const stints = [
   { who: 'Avasoft', when: 'Feb 2023 to Aug 2025', months: 31 },
   { who: 'Zeb', when: 'Sept 2025 to Feb 2026', months: 6 },
@@ -10,20 +24,22 @@ const stints = [
 
 export default function Career() {
   const count = useRef<HTMLSpanElement>(null)
+  const shrink = useRef({ done: 0 }).current
   const root = useScene<HTMLElement>((el, wide) => {
-    const lines = el.querySelectorAll('.loc-lines i')
+    const train = el.querySelector<HTMLElement>('.train')!
     const n = { v: 200000 }
-    const show = () => { count.current!.textContent = (Math.round(n.v / 1000) * 1000).toLocaleString('en-US') }
+    const show = () => {
+      shrink.done = (200000 - n.v) / 150000
+      count.current!.textContent = (Math.round(n.v / 1000) * 1000).toLocaleString('en-US')
+    }
     show()
-    const extra = [...lines].filter((_, i) => i % 4 !== 0)
-    const restore = () => { count.current!.textContent = '50,000' }
+    const restore = () => { shrink.done = 1; count.current!.textContent = '50,000' }
 
     if (!wide) {
       el.style.height = ''
       gsap.timeline({ scrollTrigger: { trigger: '.loc', start: 'top 60%', end: 'bottom 70%', scrub: 0.6 }, defaults: { ease: 'none' } })
         .to(n, { v: 50000, onUpdate: show }, 0)
-        .to(extra, { scaleX: 0, height: 0, marginBottom: 0, stagger: { amount: 0.4, from: 'random' } }, 0)
-      gsap.fromTo('.train', { xPercent: 0 }, { xPercent: -50, ease: 'none', scrollTrigger: { trigger: '.freight', start: 'top bottom', end: 'bottom top', scrub: 0.6 } })
+      gsap.fromTo(train, { x: () => innerWidth * 0.3 }, { x: () => innerWidth * 0.8 - train.offsetWidth, ease: 'none', scrollTrigger: { trigger: '.rail', start: 'top 95%', end: 'top 12%', scrub: 0.6, invalidateOnRefresh: true } })
       return restore
     }
 
@@ -50,8 +66,7 @@ export default function Career() {
       ({ trigger, containerAnimation: slide, start, end, scrub: 0.4 })
     gsap.timeline({ defaults: { ease: 'none' }, scrollTrigger: along('.loc', 'left 34%', 'left -34%') })
       .to(n, { v: 50000, onUpdate: show }, 0)
-      .to(extra, { scaleX: 0, height: 0, marginBottom: 0, stagger: { amount: 0.4, from: 'random' } }, 0)
-    gsap.fromTo('.train', { x: 500 }, { x: -1500, ease: 'none', scrollTrigger: along('.freight', 'left right', 'right left') })
+    gsap.fromTo(train, { x: () => innerWidth * 0.12 }, { x: () => innerWidth * 1.35 - train.offsetWidth, ease: 'none', scrollTrigger: along('.freight', 'left right', 'right left') })
     const split = new SplitText(el.querySelectorAll('.panel h3'), { type: 'words' })
     split.words.forEach(word => gsap.from(word, {
       y: 70, rotation: 5, autoAlpha: 0, ease: 'power2.out',
@@ -83,9 +98,10 @@ export default function Career() {
               </p>
               <p className="when">Software Engineer, Avasoft, 2023 to 2025</p>
             </div>
-            <div className="loc-lines" aria-hidden="true">
-              {Array.from({ length: 48 }, (_, i) => <i key={i} style={{ width: `${30 + ((i * 37) % 70)}%`, marginLeft: `${((i * 13) % 4) * 6}%` }} />)}
-            </div>
+            <figure className="loc-tiles">
+              <Refactor shrink={shrink} />
+              <figcaption>One tile is 1,000 lines. Give them a push.</figcaption>
+            </figure>
           </div>
 
           <div className="panel pulse">
@@ -106,22 +122,37 @@ export default function Career() {
               </p>
               <p className="when">Senior Software Engineer, Zeb, 2025 to 2026</p>
             </div>
-            <div className="rail" aria-hidden="true">
-              <div className="train">{[...cargo, ...cargo].map((c, i) => <i key={i} style={{ background: c }} />)}</div>
+            <div className="rail">
+              <div className="train">
+                <div className="engine" aria-hidden="true"><i className="cab" /><Mark /><i className="lamp" /></div>
+                <ul>
+                  {cargo.map(({ big, small, from, paint }) => (
+                    <li key={big} data-paint={paint}>
+                      <div className="box"><strong>{big}</strong><span>{small}</span><em>{from}</em></div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             </div>
           </div>
 
           <div className="panel solo">
             <h3>Now I run the whole team: scope, price, build, deploy</h3>
-            <p>
-              I work directly with business owners, as innestolabs. The latest design is a web app with four roles
-              for a retailer with several shops.
-            </p>
-            <p className="when">Freelance Full Stack Engineer, March 2026 to now</p>
-            <p className="study">
-              MCA, PSG College of Arts &amp; Science, 2021 to 2023.<br />
-              BCA, St. Joseph College of Arts &amp; Science, 2018 to 2021.
-            </p>
+            <div className="solo-text">
+              <div>
+                <p>
+                  I work directly with business owners, as innestolabs. The latest design is a web app with four roles
+                  for a retailer with several shops.
+                </p>
+                <p className="when">Freelance Full Stack Engineer, March 2026 to now</p>
+              </div>
+              <p className="study">
+                <strong>MCA</strong>, PSG College of Arts &amp; Science<br />
+                2021 to 2023<br />
+                <strong>BCA</strong>, St. Joseph College of Arts &amp; Science<br />
+                2018 to 2021
+              </p>
+            </div>
           </div>
         </div>
         <ol className="strategy">
