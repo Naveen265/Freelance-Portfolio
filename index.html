@@ -9,6 +9,16 @@
     <meta name="robots" content="index, follow, max-image-preview:large" />
     <meta name="theme-color" content="#0a0a0b" />
     <link rel="canonical" href="https://naveenkennedy.dev/" />
+    <link rel="alternate" type="text/plain" href="/llms-full.txt" title="Plain-text version" />
+    <script>document.documentElement.classList.add('js')</script>
+    <style>
+      .js .plain { display: none; }
+      .plain { max-width: 46rem; margin: 0 auto; padding: 3rem 1.5rem; font: 1rem/1.6 system-ui, sans-serif; color: #f5f5f0; background: #0a0a0b; }
+      .plain a { color: #ff4d2e; }
+      .plain h2 { margin: 2.5rem 0 0.75rem; }
+      .plain :is(p, li) { margin-top: 0.75rem; }
+      .plain ul { padding-left: 1.2rem; list-style: disc; }
+    </style>
 
     <!-- Icons -->
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
@@ -37,39 +47,81 @@
     <meta name="twitter:description" content="Naveen John Kennedy is a Full Stack and Applied AI Engineer in Chennai and the founder of innestolabs, a studio building websites, apps and its own products in React, TypeScript and Node.js." />
     <meta name="twitter:image" content="https://naveenkennedy.dev/og-image.png" />
 
-    <!-- JSON-LD Person schema -->
+    <!-- Who this page is about, for search engines -->
     <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
     {
-      "@context": "https://schema.org",
+      "@type": "ProfilePage",
+      "@id": "https://naveenkennedy.dev/#page",
+      "url": "https://naveenkennedy.dev/",
+      "name": "Naveen John Kennedy | Full Stack and Applied AI Engineer",
+      "inLanguage": "en",
+      "mainEntity": {
+        "@id": "https://naveenkennedy.dev/#naveen"
+      }
+    },
+    {
       "@type": "Person",
+      "@id": "https://naveenkennedy.dev/#naveen",
       "name": "Naveen John Kennedy",
       "url": "https://naveenkennedy.dev/",
       "jobTitle": "Full Stack and Applied AI Engineer",
+      "description": "Full Stack and Applied AI Engineer in Chennai and the founder of innestolabs.",
       "image": "https://naveenkennedy.dev/me.webp",
       "email": "naveen.john@innestolabs.com",
-      "worksFor": {
-        "@type": "Organization",
-        "name": "innestolabs",
-        "url": "https://innestolabs.com/"
+      "address": {
+        "@type": "PostalAddress",
+        "addressLocality": "Chennai",
+        "addressCountry": "IN"
       },
+      "worksFor": {
+        "@id": "https://innestolabs.com/#studio"
+      },
+      "alumniOf": [
+        {
+          "@type": "CollegeOrUniversity",
+          "name": "PSG College of Arts & Science"
+        },
+        {
+          "@type": "CollegeOrUniversity",
+          "name": "St. Joseph College of Arts & Science"
+        }
+      ],
       "sameAs": [
         "https://github.com/Naveen265",
-        "https://innestolabs.com/"
+        "https://www.linkedin.com/in/naveen-j-322b86210/"
       ],
       "knowsAbout": [
         "React",
         "TypeScript",
+        "JavaScript",
         "Node.js",
         "Express",
+        "REST APIs",
+        "WebSockets",
         "PostgreSQL",
-        "MongoDB",
-        "Tailwind CSS",
-        "Three.js",
+        "MySQL",
+        "Redis",
         "AWS",
-        "Full-stack Development",
+        "CI/CD",
         "Web Performance"
       ]
+    },
+    {
+      "@type": "Organization",
+      "@id": "https://innestolabs.com/#studio",
+      "name": "innestolabs",
+      "url": "https://innestolabs.com/",
+      "foundingDate": "2026",
+      "description": "A startup studio building websites, online stores, web and mobile apps, and its own products.",
+      "founder": {
+        "@id": "https://naveenkennedy.dev/#naveen"
+      }
     }
+  ]
+}
     </script>
 
     <!-- GA4 Consent Mode v2 — defaults MUST be set before gtag.js loads -->
@@ -96,13 +148,8 @@
     <!-- Fonts are self-hosted via @fontsource (see src/index.css) -->
   </head>
   <body>
-    <div id="root"></div>
-    <noscript>
-      <p style="font-family:sans-serif;padding:2rem;color:#f5f5f0;background:#0a0a0b;margin:0">
-        This portfolio requires JavaScript to run. You can reach Naveen at
-        <a href="mailto:naveen.john@innestolabs.com" style="color:#ff4d2e">naveen.john@innestolabs.com</a>.
-      </p>
-    </noscript>
+    <!-- Replaced by the app. Whoever can't run JavaScript reads this instead (see readable.ts). -->
+    <div id="root"><!--readable--></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
