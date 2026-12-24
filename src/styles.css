@@ -184,7 +184,7 @@ html:not(.is-ready) .nav { visibility: hidden; }
 .stop h3 { font-size: clamp(2.4rem, min(4.7vw, 8.6vh), 5.4rem); font-weight: 820; line-height: 0.92; }
 .stop-time { display: grid; gap: 0.5rem; color: var(--orange); font: 850 clamp(3rem, 5.6vw, 6.4rem)/0.85 var(--display); font-stretch: 84%; font-variant-numeric: tabular-nums; }
 .stop-time small { font: 600 1rem/1.4 var(--text); }
-.scrim { position: absolute !important; inset: 0 auto 0 0; width: 64%; background: linear-gradient(90deg, rgb(10 10 11 / 0.92) 40%, transparent); pointer-events: none; }
+.scrim { opacity: 0; visibility: hidden; position: absolute !important; inset: 0 auto 0 0; width: 64%; background: linear-gradient(90deg, rgb(10 10 11 / 0.92) 40%, transparent); pointer-events: none; }
 .work-end { position: absolute !important; left: var(--gutter); top: 50%; translate: 0 -50%; width: min(36vw, 34rem); display: grid; gap: 1.4rem; justify-items: start; }
 .work-end h2 { font-size: clamp(2.8rem, 5.4vw, 6.4rem); font-weight: 850; line-height: 0.92; }
 
@@ -432,7 +432,7 @@ footer nav a { text-underline-offset: 0.25em; padding: 0.4rem 0; }
   .hero-left { right: var(--gutter); bottom: 1.3rem; font-size: 1rem; }
   .hero-right { left: var(--gutter); justify-content: space-between; bottom: 5.4rem; }
   .hero-title { width: 8em; }
-  .hero-stage::after { content: ''; position: absolute; inset: auto 0 0; height: max(10.5rem, 20vh, var(--fade, 0px)); background: linear-gradient(transparent, var(--black) 50%); z-index: -1; }
+  .hero-stage::after { content: ''; position: absolute; inset: auto 0 0; height: max(10.5rem, 20vh, var(--fade, 0px)); opacity: var(--dark, 1); background: linear-gradient(transparent, var(--black) 50%); z-index: -1; }
 
   .scene-stage { padding: 5rem var(--gutter) 1.6rem; }
   .dash { gap: 0.6rem; left: 47%; }
@@ -456,7 +456,8 @@ footer nav a { text-underline-offset: 0.25em; padding: 0.4rem 0; }
   .stop, .work-end { width: auto; right: var(--gutter); top: auto; bottom: 1.8rem; translate: none; gap: 0.7rem; font-size: 0.98rem; }
   .stop h3 { font-size: 10.4vw; }
   .stop-time { font-size: 13vw; gap: 0.3rem; }
-  .scrim { inset: auto 0 0; width: auto; height: 68%; background: linear-gradient(transparent, rgb(10 10 11 / 0.92) 42%); }
+  /* Fixed, so it reaches the very bottom when the browser's bars slide away. */
+  .scrim { position: fixed !important; inset: auto 0 0; width: auto; height: 68%; background: linear-gradient(transparent, rgb(10 10 11 / 0.92) 42%); }
   .work-title { padding-top: 37vh; }
   .work-title h2 { font-size: 13vw; }
   .drive-times { top: 5.4rem; left: var(--gutter); translate: none; gap: 1.2rem; }

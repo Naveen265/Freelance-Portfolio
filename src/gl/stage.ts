@@ -312,6 +312,9 @@ export async function createStage(canvas: HTMLCanvasElement, { photo, normal, ey
   let portraitHeight = 1.9
   /** Narrow screens raise the portrait so the name crosses the neck, not the mouth. */
   let portraitLift = 0
+  /** The innestolabs mark on narrow screens: between the menu and the first line of words. */
+  let markAt = 0.46
+  let markSize = 0.5
   let cssHeight = 1
   /** Fits the portrait and the sheets to the space the words really leave, which on a phone depends on the browser's own bars. */
   function seat() {
@@ -330,6 +333,13 @@ export async function createStage(canvas: HTMLCanvasElement, { photo, normal, ey
       portraitLift = foot + 1.03
       // The dark at the bottom has to be solid by the time the portrait ends.
       stage.style.setProperty('--fade', `${Math.round((1 + foot) * cssHeight)}px`)
+    }
+    const copy = document.querySelector<HTMLElement>('.studio-copy')
+    if (copy && !wide) {
+      const top = 1 - (2 * 84) / cssHeight
+      const bottom = 1 - (2 * (copy.offsetTop - 22)) / cssHeight
+      markSize = Math.max(0.2, Math.min(aspect * 1.1, (top - bottom) / 1.24))
+      markAt = (top + bottom) / 2
     }
     const about = document.querySelector<HTMLElement>('.about')
     const steps = document.querySelector<HTMLElement>('.steps')
@@ -462,7 +472,7 @@ export async function createStage(canvas: HTMLCanvasElement, { photo, normal, ey
     const h = portraitHeight * (1 + view.push * 0.16)
     // The portrait stands on the key's face, so it shrinks and drifts with it.
     const { x: kx, y: ky, scale: ks } = onBoard ? board.spot : { x: 0, y: 0, scale: 1 }
-    compose(matrices.portraitIn, kx * aspect + (-0.012 * h - soft.x * 0.03) * ks, ky + (-1.03 + portraitLift * (1 - view.push) + h / 2) * ks, 0, h * ks, nod, tilt)
+    compose(matrices.portraitIn, kx * aspect + (-0.012 * h - soft.x * 0.03) * ks, ky + (-1.03 + portraitLift * Math.max(0, 1 - view.push * 6) + h / 2) * ks, 0, h * ks, nod, tilt)
     const launching = view.launch > 0 && view.launch < 1
     if (launching) {
       const scale = Math.min(0.46, aspect * 0.3)
@@ -486,8 +496,8 @@ export async function createStage(canvas: HTMLCanvasElement, { photo, normal, ey
       matrices.key.premultiply(flatten.makeScale(1 / aspect, 1, 1))
     }
     compose(
-      matrices.graft, wide ? -aspect * 0.5 : 0, wide ? 0 : 0.46, 0,
-      wide ? Math.min(1.05, aspect * 0.62) : aspect * 1.1,
+      matrices.graft, wide ? -aspect * 0.5 : 0, wide ? 0 : markAt, 0,
+      wide ? Math.min(1.05, aspect * 0.62) : markSize,
       nod - 0.06, tilt * 1.6 + 0.8 - view.graftTurn * 1.1,
     )
 
