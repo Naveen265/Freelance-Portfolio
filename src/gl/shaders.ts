@@ -43,7 +43,7 @@ void main(){
 
   vec3 local = position - aCenter;
   local.z -= aSide * 0.022 * smoothstep(0.0, 0.10, busy);
-  local *= mix(1.0, 0.9, loose) * smoothstep(1.0, 0.7, away);
+  local *= mix(1.0, 0.97, loose) * smoothstep(1.0, 0.7, away);
 
   vec3 p = aCenter + spin * local;
   p.z += loose * (0.05 + 0.17 * aSeed.y) + away * (0.3 + 0.9 * aSeed.x);
@@ -60,10 +60,8 @@ uniform vec3 uEdge;
 uniform float uGone;
 varying vec2 vUv;
 varying float vSide;
-varying float vSeed;
 varying float vShade;
 ${noise}
-const vec3 PAPER = vec3(0.961, 0.961, 0.941);
 
 void main(){
   vec4 photo = texture2D(uPhoto, vUv);
@@ -71,8 +69,7 @@ void main(){
   bool plain = vSide > 0.5 || !gl_FrontFacing;
   if (plain) {
     if (photo.a < 0.5) discard;
-    vec3 back = vSide < 0.5 && vSeed > 0.93 ? PAPER : uEdge;
-    gl_FragColor = vec4(back * min(vShade, 1.0), 1.0);
+    gl_FragColor = vec4(uEdge * min(vShade, 1.0), 1.0);
   } else {
     gl_FragColor = vec4(photo.rgb * 1.05 * vShade, photo.a);
   }
@@ -83,6 +80,7 @@ export const flockFragment = /* glsl */ `
 uniform sampler2D uTrail;
 uniform vec2 uPointer;
 uniform vec4 uQuiet;
+uniform vec4 uQuiet2;
 uniform vec3 uInk;
 uniform vec3 uSpark;
 uniform float uAspect;
@@ -105,6 +103,8 @@ void main(){
   float awake = smoothstep(0.10 + seed * 0.12, 0.62, texture2D(uTrail, at).r) * uAmount;
   awake *= smoothstep(uFrom, uFrom + 0.06, at.x);
   vec2 clear = max(uQuiet.xy - at, at - uQuiet.zw);
+  awake *= smoothstep(0.0, 0.03, max(clear.x, clear.y));
+  clear = max(uQuiet2.xy - at, at - uQuiet2.zw);
   awake *= smoothstep(0.0, 0.03, max(clear.x, clear.y));
 
   vec2 to = vec2(uPointer.x * uAspect, uPointer.y) - centre;
@@ -158,16 +158,16 @@ void main(){
 
 /**
  * uShape walks one cloud of points through three forms:
- * 0 portrait, 1 NK monogram, 2 innestolabs mark.
+ * 0 portrait, 1 racing car, 2 innestolabs mark.
  */
 export const pointsVertex = /* glsl */ `
-attribute vec3 aNk;
+attribute vec3 aKey;
 attribute vec3 aGraft;
 attribute vec3 aColor;
 attribute vec2 aUv;
-attribute vec4 aTraits; // random, is chevron, is dot, side wall: 1 in NK, 2 in graft, 3 in both
+attribute vec4 aTraits; // random, unused, is dot, side wall of the mark
 uniform mat4 uPortraitIn;
-uniform mat4 uNk;
+uniform mat4 uKey; // from the key's label straight to the screen
 uniform mat4 uGraft;
 uniform float uShape;
 uniform float uBurst;
@@ -189,7 +189,8 @@ void main(){
 
   vec3 graft = aGraft + aTraits.z * uDock * vec3(-0.55, 0.62, 1.6);
   vec3 p = (uPortraitIn * vec4(position, 1.0)).xyz;
-  p = mix(p, (uNk * vec4(aNk, 1.0)).xyz, t1);
+  vec4 key = uKey * vec4(aKey, 1.0);
+  p = mix(p, vec3(key.xy / key.w * vec2(uAspect, 1.0), 0.0), t1);
   p = mix(p, (uGraft * vec4(graft, 1.0)).xyz, t2);
 
   float flight = sin(3.14159 * t1) + sin(3.14159 * t2);
@@ -200,22 +201,19 @@ void main(){
   p += curl * 0.0035;
   p += normalize(p + vec3(0.001, 0.0, 0.4)) * uBurst * uBurst * (1.2 + r * 5.0);
 
-  float solid = t1;
   vec4 clip = projectionMatrix * viewMatrix * vec4(p, 1.0);
   vec2 away = (clip.xy / clip.w - uPointer) * vec2(uAspect, 1.0);
-  float push = smoothstep(0.42, 0.0, length(away)) * solid * uReach * (1.0 - flight * 0.5);
+  float push = smoothstep(0.42, 0.0, length(away)) * t2 * uReach * (1.0 - flight * 0.5);
   p += vec3(normalize(away + 0.0001) * 0.16, 0.45 * r) * push * (0.4 + r);
 
-  float nkWall = mod(aTraits.w, 2.0);
-  float graftWall = step(1.5, aTraits.w);
-  vec3 nk = mix(mix(vec3(0.961, 0.961, 0.941), vec3(0.45, 0.45, 0.46), nkWall), mix(vec3(1.0, 0.302, 0.18), vec3(0.62, 0.24, 0.09), nkWall), aTraits.y);
+  float graftWall = aTraits.w;
   vec3 gr = mix(mix(vec3(0.039, 0.039, 0.043), vec3(0.33, 0.33, 0.35), graftWall), mix(vec3(1.0, 0.302, 0.18), vec3(0.72, 0.28, 0.11), graftWall), aTraits.z);
-  vColor = mix(mix(aColor * 1.25, nk, t1), gr, t2);
+  vColor = mix(mix(aColor * 1.25, vec3(0.039, 0.039, 0.043), t1 * t1 * t1), gr, t2);
 
   float visible = step(n, uShape * 2.0);
   vec4 mv = viewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
-  gl_PointSize = visible * uPixel * (0.7 + r * 0.6) * (1.0 + solid * 0.45) * (1.0 - uBurst) * 3.732 / max(-mv.z, 0.1);
+  gl_PointSize = visible * uPixel * (0.7 + r * 0.6) * (1.0 + t2 * 0.45 - t1 * (1.0 - t2) * 0.4) * (1.0 - uBurst) * 3.732 / max(-mv.z, 0.1);
 }`
 
 export const pointsFragment = /* glsl */ `
@@ -223,4 +221,39 @@ varying vec3 vColor;
 void main(){
   if (length(gl_PointCoord - 0.5) > 0.5) discard;
   gl_FragColor = vec4(vColor, 1.0);
+}`
+
+export const shadeFragment = /* glsl */ `
+uniform float uAmount;
+uniform float uWide;
+varying vec2 vUv;
+void main(){
+  float dark = mix(1.0 - smoothstep(0.45, 0.63, vUv.y), 1.0 - smoothstep(0.38, 0.54, vUv.x), uWide);
+  gl_FragColor = vec4(0.039, 0.039, 0.043, dark * 0.92 * uAmount);
+}`
+
+/** The chequered flag: a cloth that sweeps the screen between two sections. */
+export const flagVertex = /* glsl */ `
+uniform float uTime;
+varying vec2 vUv;
+varying float vShade;
+float wave(vec2 p){ return sin(p.x * 3.1 - uTime * 3.4 + p.y * 1.2) * 0.10 + sin(p.x * 6.3 - uTime * 5.1 - p.y * 2.0) * 0.035; }
+void main(){
+  vUv = uv;
+  vec3 p = position;
+  float z = wave(p.xy);
+  vShade = (wave(p.xy + vec2(0.02, 0.0)) - z) / 0.02;
+  p.z += z;
+  p.y += sin(p.x * 2.2 - uTime * 2.6) * 0.03;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+}`
+export const flagFragment = /* glsl */ `
+uniform vec2 uCells;
+varying vec2 vUv;
+varying float vShade;
+void main(){
+  vec2 c = floor(vUv * uCells);
+  float on = mod(c.x + c.y, 2.0);
+  vec3 ink = mix(vec3(0.039, 0.039, 0.043), vec3(0.961, 0.961, 0.941), on);
+  gl_FragColor = vec4(ink * clamp(1.0 - vShade * 0.42, 0.55, 1.0), 1.0);
 }`

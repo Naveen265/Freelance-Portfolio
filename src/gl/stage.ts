@@ -1,13 +1,18 @@
 import {
-  BufferAttribute, BufferGeometry, DoubleSide, HalfFloatType, LinearFilter, Matrix4, Mesh,
-  OrthographicCamera, PerspectiveCamera, PlaneGeometry, Points, Quaternion, Euler,
+  BufferAttribute, BufferGeometry, DirectionalLight, DoubleSide, HalfFloatType, LinearFilter, Matrix4, Mesh,
+  MeshBasicMaterial, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Points, Quaternion, Euler,
   Scene, ShaderMaterial, Texture, Vector2, Vector3, Vector4, WebGLRenderTarget, WebGLRenderer,
 } from 'three'
-import { CHEVRON, GRAFT, N } from '../brand'
+import { GRAFT } from '../brand'
+import { buildBoard, keyPrint } from './board'
+import { buildCar } from './car'
+import { buildCircuit } from './circuit'
+import { createRace } from './race'
+import { garageLight } from './studio-light'
 import {
-  flockFragment, pointsFragment, pointsVertex, portraitFragment, portraitVertex, trailFragment, trailVertex,
+  flagFragment, flagVertex, flockFragment, pointsFragment, pointsVertex, portraitFragment, portraitVertex, shadeFragment, trailFragment, trailVertex,
 } from './shaders'
-import { view } from './view'
+import { hand, view } from './view'
 
 const DISTANCE = 1 / Math.tan((15 * Math.PI) / 180)
 
@@ -27,6 +32,19 @@ function rasterise(size: [number, number], scale: number, paint: (c: CanvasRende
   ctx.scale(scale, scale)
   paint(ctx)
   return ctx.getImageData(0, 0, canvas.width, canvas.height)
+}
+
+/** Points spread over the word on the key, in the label's own flat unit square. */
+function letters(count: number) {
+  const { data, width, height } = rasterise([256, 256], 1, c => c.drawImage(keyPrint(), 0, 0, 256, 256))
+  const ink: number[] = []
+  for (let i = 0; i < width * height; i++) if (data[i * 4] > 128) ink.push(i)
+  const out = new Float32Array(count * 3)
+  for (let n = 0; n < count; n++) {
+    const i = ink[(Math.random() * ink.length) | 0]
+    out.set([((i % width) + Math.random()) / width - 0.5, 0, (Math.floor(i / width) + Math.random()) / height - 0.5], n * 3)
+  }
+  return out
 }
 
 /** Points on the faces and side walls of an extruded flat shape. */
@@ -106,9 +124,12 @@ function chevronMosaic(covered: (u: number, v: number) => boolean, rows: number)
   return geometry
 }
 
-export function createStage(canvas: HTMLCanvasElement, photo: HTMLImageElement) {
+const breathe = () => new Promise<void>(done => setTimeout(done, 16))
+
+/** Builds everything up front, reporting each finished job so the loader's lights are honest. */
+export async function createStage(canvas: HTMLCanvasElement, photo: HTMLImageElement, done: (job: 'car' | 'circuit') => void) {
   const coarse = matchMedia('(pointer: coarse)').matches
-  const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: false, powerPreference: 'high-performance' })
+  const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, stencil: false, powerPreference: 'high-performance' })
   renderer.setClearColor(0, 0)
   const scene = new Scene()
   const camera = new PerspectiveCamera(30, 1, 0.05, 30)
@@ -145,7 +166,7 @@ export function createStage(canvas: HTMLCanvasElement, photo: HTMLImageElement) 
     depthTest: false,
     depthWrite: false,
     uniforms: {
-      uTrail: { value: null }, uPointer: { value: new Vector2() }, uQuiet: { value: new Vector4(2, 2, 2, 2) },
+      uTrail: { value: null }, uPointer: { value: new Vector2() }, uQuiet: { value: new Vector4(2, 2, 2, 2) }, uQuiet2: { value: new Vector4(2, 2, 2, 2) },
       uInk: { value: new Vector3() }, uSpark: { value: new Vector3(0.961, 0.961, 0.941) }, uAspect: { value: 1 },
       uRows: { value: 26 }, uPixel: { value: 0.001 }, uAmount: { value: 0 }, uFrom: { value: -1 },
       uRest: { value: 0 }, uRipple: { value: 99 }, uSent: { value: 0 },
@@ -183,12 +204,9 @@ export function createStage(canvas: HTMLCanvasElement, photo: HTMLImageElement) 
   const count = coarse ? 26000 : 70000
   const opaque: number[] = []
   for (let i = 0; i < 384 * 256; i++) if (sample.data[i * 4 + 3] > 140) opaque.push(i)
-  const pickNk = extrude([146, 100], 26, c => {
-    c.fillStyle = '#000'
-    c.fill(new Path2D(N))
-    c.fillStyle = '#fff'
-    c.fill(new Path2D(CHEVRON))
-  })
+  const car = buildCar()
+  done('car')
+  await breathe()
   const pickGraft = extrude([112, 112], 24, c => {
     c.fillStyle = '#000'
     c.fill(new Path2D(GRAFT))
@@ -198,32 +216,30 @@ export function createStage(canvas: HTMLCanvasElement, photo: HTMLImageElement) 
     c.fill()
   })
   const buffers = {
-    position: new Float32Array(count * 3), aNk: new Float32Array(count * 3), aGraft: new Float32Array(count * 3),
+    position: new Float32Array(count * 3), aKey: letters(count), aGraft: new Float32Array(count * 3),
     aColor: new Float32Array(count * 3), aUv: new Float32Array(count * 2), aTraits: new Float32Array(count * 4),
   }
   for (let i = 0; i < count; i++) {
     const pixel = opaque[(Math.random() * opaque.length) | 0]
     const u = ((pixel % 384) + Math.random()) / 384
     const v = 1 - (Math.floor(pixel / 384) + Math.random()) / 256
-    const nk = pickNk()
     const graft = pickGraft()
     buffers.position.set([(u - 0.5) * 1.5, v - 0.5, relief(u, v)], i * 3)
-    buffers.aNk.set(nk.position, i * 3)
     buffers.aGraft.set(graft.position, i * 3)
     buffers.aColor.set([0, 1, 2].map(k => sample.data[pixel * 4 + k] / 255), i * 3)
     buffers.aUv.set([u, v], i * 2)
-    buffers.aTraits.set([Math.random(), nk.accent, graft.accent, nk.wall + graft.wall * 2], i * 4)
+    buffers.aTraits.set([Math.random(), 0, graft.accent, graft.wall], i * 4)
   }
   const cloud = new BufferGeometry()
   for (const [name, array] of Object.entries(buffers)) {
     cloud.setAttribute(name, new BufferAttribute(array, array.length / count))
   }
-  const matrices = { portraitIn: new Matrix4(), nk: new Matrix4(), graft: new Matrix4() }
+  const matrices = { portraitIn: new Matrix4(), car: new Matrix4(), key: new Matrix4(), graft: new Matrix4() }
   const pointsMaterial = new ShaderMaterial({
     vertexShader: pointsVertex,
     fragmentShader: pointsFragment,
     uniforms: {
-      uPortraitIn: { value: matrices.portraitIn }, uNk: { value: matrices.nk },
+      uPortraitIn: { value: matrices.portraitIn }, uKey: { value: matrices.key },
       uGraft: { value: matrices.graft },
       uShape: { value: 0 }, uBurst: { value: 0 }, uDock: { value: 1 }, uTime: { value: 0 }, uPixel: { value: 3 },
       uPointer: { value: new Vector2() }, uReach: { value: 0 }, uAspect: { value: 1 },
@@ -233,7 +249,46 @@ export function createStage(canvas: HTMLCanvasElement, photo: HTMLImageElement) 
   points.frustumCulled = false
   scene.add(points)
 
+  const light = garageLight(renderer)
+  const sun = () => { const l = new DirectionalLight(0xffffff, 0.75); l.position.set(3, 6, 4); return l }
+  scene.environment = light.texture
+  scene.add(car.root, sun())
+  await breathe()
+  const circuit = buildCircuit(coarse)
+  circuit.scene.environment = light.texture
+  circuit.scene.add(sun())
+  const race = createRace(car, circuit)
+  await breathe()
+  const board = buildBoard(coarse)
+  board.scene.environment = light.texture
+  board.scene.add(sun())
+  await breathe()
+
+  const flag = new Mesh(new PlaneGeometry(1, 1, 90, 24), new ShaderMaterial({
+    vertexShader: flagVertex, fragmentShader: flagFragment, side: DoubleSide,
+    uniforms: { uTime: { value: 0 }, uCells: { value: new Vector2(16, 9) } },
+  }))
+  flag.frustumCulled = false
+  flag.visible = false
+  scene.add(flag)
+
+  // Fades the circuit up from black.
+  const veilScene = new Scene()
+  const veil = new Mesh(quad.geometry, new MeshBasicMaterial({ color: 0x0a0a0b, transparent: true, depthTest: false }))
+  veil.frustumCulled = false
+  veilScene.add(veil)
+
+  // Darkens the board under the words: from the left on a wide screen, from the bottom on a phone.
+  const shade = new Mesh(quad.geometry, new ShaderMaterial({
+    vertexShader: trailVertex, fragmentShader: shadeFragment, transparent: true, depthTest: false, depthWrite: false,
+    uniforms: { uAmount: { value: 0 }, uWide: { value: 1 } },
+  }))
+  shade.frustumCulled = false
+  const shadeScene = new Scene()
+  shadeScene.add(shade)
+
   const quiet = new Vector4(2, 2, 2, 2)
+  const quiet2 = new Vector4(2, 2, 2, 2)
   const aim = new Vector2(0.5, 0.5)
   const place2 = new Vector2()
   let formEdge = 0.56
@@ -254,13 +309,15 @@ export function createStage(canvas: HTMLCanvasElement, photo: HTMLImageElement) 
     flockMaterial.uniforms.uAspect.value = aspect
     formEdge = (document.querySelector('.contact-main')?.getBoundingClientRect().right ?? width * 0.56) / width + 0.005
     flockMaterial.uniforms.uPixel.value = 0.7 / (cssHeight * renderer.getPixelRatio())
-    // Keep the flock out from under the intro sentence.
-    const text = document.querySelector('.hero-left p')?.getBoundingClientRect()
+    // Keep the flock out from under the words either side of the portrait.
     const top = document.querySelector('.hero-stage')?.getBoundingClientRect().top ?? 0
-    if (text) {
-      quiet.set(
-        text.left / width - 0.01, 1 - (text.bottom - top) / cssHeight - 0.01,
-        text.right / width, 1 - (text.top - top) / cssHeight + 0.01)
+    for (const [selector, box] of [['.hero-left p', quiet], ['.hero-right', quiet2]] as const) {
+      const text = document.querySelector(selector)?.getBoundingClientRect()
+      if (text) {
+        box.set(
+          text.left / width - 0.01, 1 - (text.bottom - top) / cssHeight - 0.01,
+          text.right / width, 1 - (text.top - top) / cssHeight + 0.01)
+      }
     }
     pointsMaterial.uniforms.uPixel.value =
       renderer.getPixelRatio() * cssHeight * (coarse ? 0.0058 : 0.0036) * Math.min(1, portraitHeight / 1.5)
@@ -279,21 +336,54 @@ export function createStage(canvas: HTMLCanvasElement, photo: HTMLImageElement) 
   const size = new Vector3()
   const turn = new Quaternion()
   const euler = new Euler()
+  const flatten = new Matrix4()
+
   const compose = (m: Matrix4, x: number, y: number, z: number, scale: number, rx: number, ry: number) =>
     m.compose(place.set(x, y, z), turn.setFromEuler(euler.set(rx, ry, 0)), size.setScalar(scale))
 
   let frame = 0
   let cleared = false
+  let before = 0
+  let spin = 0
   function render(now: number) {
     frame = requestAnimationFrame(render)
-    if (!view.active) {
+    const dt = Math.min(0.05, (now - before) / 1000)
+    before = now
+    if (view.covered && !view.driving) {
       if (!cleared) renderer.clear()
       cleared = true
       return
     }
     cleared = false
+    if (view.driving || (view.race > 0 && !view.past)) {
+      if (car.root.parent !== circuit.scene) circuit.scene.add(car.root)
+      car.root.visible = true
+      race.update(now, dt, aspect)
+      renderer.clear()
+      renderer.render(circuit.scene, race.camera)
+      veil.material.opacity = view.driving ? 0 : 1 - view.race
+      if (veil.material.opacity > 0) renderer.render(veilScene, trailCamera)
+      return
+    }
+    const onBoard = view.pull > 0 && view.board > 0
+    if (onBoard) {
+      if (view.toKey >= 1) {
+        soft.x += ((pointer.x - 0.5) * 2 - soft.x) * 0.06
+        soft.y += ((pointer.y - 0.5) * 2 - soft.y) * 0.06
+      }
+      board.update(now / 1000, dt, canvas.clientWidth, cssHeight, soft)
+      renderer.clear()
+      renderer.render(board.scene, board.camera)
+      shade.material.uniforms.uAmount.value = Math.max(0, (view.pull - 0.85) / 0.15)
+      shade.material.uniforms.uWide.value = aspect > 0.95 ? 1 : 0
+      renderer.render(shadeScene, trailCamera)
+      veil.material.opacity = 1 - view.board
+      if (veil.material.opacity > 0) renderer.render(veilScene, trailCamera)
+      if (view.toKey >= 1) return
+    } else board.tidy()
+    if (car.root.parent !== scene) scene.add(car.root)
     const time = now / 1000
-    const shape = view.toNk + view.toGraft
+    const shape = view.toKey + view.toGraft
     const burst = view.burst
     const contact = view.toContact
     const wide = aspect > 0.95
@@ -324,12 +414,30 @@ export function createStage(canvas: HTMLCanvasElement, photo: HTMLImageElement) 
     const tilt = soft.x * 0.16
     const nod = -soft.y * 0.05
     const h = portraitHeight * (1 + view.push * 0.16)
-    compose(matrices.portraitIn, -0.012 * h - soft.x * 0.03, -1.03 + h / 2, 0, h, nod, tilt)
-    compose(
-      matrices.nk, wide ? aspect * 0.5 : 0, wide ? 0.02 : 0.42, 0,
-      wide ? Math.min(0.92, aspect * 0.52) : aspect * 1.0,
-      nod + 0.08, tilt * 1.6 - 0.75 + view.nkTurn * 1.35,
-    )
+    // The portrait stands on the key's face, so it shrinks and drifts with it.
+    const { x: kx, y: ky, scale: ks } = onBoard ? board.spot : { x: 0, y: 0, scale: 1 }
+    compose(matrices.portraitIn, kx * aspect + (-0.012 * h - soft.x * 0.03) * ks, ky + (-1.03 + h / 2) * ks, 0, h * ks, nod, tilt)
+    const launching = view.launch > 0 && view.launch < 1
+    if (launching) {
+      const scale = Math.min(0.46, aspect * 0.3)
+      const reach = aspect + 3.4 * scale
+      compose(matrices.car, -reach + view.launch * reach * 2, -0.5, 0, scale, 0.06, 0)
+      spin += dt * 60
+    }
+    car.root.visible = launching
+    if (launching) {
+      car.spinners.forEach(w => { w.rotation.z = -spin })
+      car.steerers.forEach(w => { w.rotation.y = 0 })
+      car.root.matrixAutoUpdate = false
+      car.root.matrix.copy(matrices.car)
+      car.root.matrixWorldNeedsUpdate = true
+    }
+    // On the way to the studio the points come in from off to the right instead.
+    if (onBoard) matrices.key.copy(board.toScreen)
+    else {
+      compose(matrices.key, aspect + 1.6, 0, 0, 2.2, 0, 0)
+      matrices.key.premultiply(flatten.makeScale(1 / aspect, 1, 1))
+    }
     compose(
       matrices.graft, wide ? -aspect * 0.5 : 0, wide ? 0 : 0.46, 0,
       wide ? Math.min(1.05, aspect * 0.62) : aspect * 1.1,
@@ -341,7 +449,8 @@ export function createStage(canvas: HTMLCanvasElement, photo: HTMLImageElement) 
     portrait.visible = gone < 1 && burst < 0.02
     const u = portraitMaterial.uniforms
     u.uBuild.value = view.build
-    u.uLoose.value = Math.min(1, gone * 1.6)
+    // Stay whole until the dissolve is well under way, so no gaps open across the face.
+    u.uLoose.value = Math.min(1, Math.max(0, (gone - 0.7) * 2.5))
     u.uGone.value = gone
 
     const p = pointsMaterial.uniforms
@@ -352,16 +461,26 @@ export function createStage(canvas: HTMLCanvasElement, photo: HTMLImageElement) 
     p.uPointer.value.set(last.x * 2 - 1, last.y * 2 - 1)
     p.uAspect.value = aspect
     p.uReach.value += ((idle || coarse ? 0 : 1) - p.uReach.value) * 0.05
-    points.visible = shape > 0.01 && burst < 0.99
+    points.visible = burst < 0.99 && (view.toGraft > 0 || (view.toKey > 0.01 && view.toKey < 1))
+
+    flag.visible = view.flag > 0 && view.flag < 1
+    if (flag.visible) {
+      const w = aspect * 2.9
+      flag.scale.set(w, 2.9, 1)
+      flag.position.set((1 - view.flag * 2) * (aspect + w / 2 + 0.3), 0, 0.35)
+      flag.material.uniforms.uTime.value = time
+      flag.material.uniforms.uCells.value.set(Math.round(w / 0.3), 9)
+    }
 
     const k = flockMaterial.uniforms
     const talking = contact > 0
-    k.uAmount.value = talking ? contact : Math.max(0, 1 - view.toNk * 5) * Math.min(1, view.build)
+    k.uAmount.value = talking ? contact : Math.max(0, 1 - view.toKey * 5) * Math.min(1, view.build)
     k.uTrail.value = trailA.texture
     k.uRest.value = talking ? 0.74 : 0
     k.uRows.value = talking ? 11 : wide ? 20 : 25
     k.uFrom.value = talking ? formEdge : -1
     k.uQuiet.value.copy(talking ? nowhere : quiet)
+    k.uQuiet2.value.copy(talking ? nowhere : quiet2)
     if (talking) {
       k.uInk.value.set(1, 0.302, 0.18)
       const field = document.activeElement?.closest('.contact form label')?.getBoundingClientRect()
@@ -376,12 +495,29 @@ export function createStage(canvas: HTMLCanvasElement, photo: HTMLImageElement) 
       k.uSent.value = 0
     }
 
-    renderer.clear()
+    if (!onBoard) renderer.clear()
+    renderer.clearDepth()
     if (k.uAmount.value > 0) renderer.render(flockScene, trailCamera)
     renderer.render(scene, camera)
   }
 
   resize()
+  // Compile both worlds now, behind the loader, so no scroll has to wait for it.
+  car.root.visible = true
+  flag.visible = true
+  circuit.scene.add(car.root)
+  race.update(0, 0.016, aspect)
+  renderer.render(circuit.scene, race.camera)
+  board.update(0, 0.016, canvas.clientWidth, cssHeight, soft)
+  renderer.render(board.scene, board.camera)
+  scene.add(car.root)
+  renderer.render(scene, camera)
+  renderer.render(flockScene, trailCamera)
+  renderer.clear()
+  flag.visible = false
+  done('circuit')
+  await breathe()
+
   const observer = new ResizeObserver(resize)
   observer.observe(canvas)
   addEventListener('pointermove', onMove, { passive: true })
@@ -394,6 +530,12 @@ export function createStage(canvas: HTMLCanvasElement, photo: HTMLImageElement) 
     scene.traverse(o => {
       if (o instanceof Mesh || o instanceof Points) o.geometry.dispose()
     })
+    for (const world of [circuit.scene, board.scene]) {
+      world.traverse(o => {
+        if (o instanceof Mesh || o instanceof Points) o.geometry.dispose()
+      })
+    }
+    light.dispose()
     trailA.dispose()
     trailB.dispose()
     renderer.dispose()

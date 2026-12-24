@@ -18,9 +18,14 @@ export const fontsReady = Promise.race([
   new Promise(resolve => setTimeout(resolve, 3000)),
 ])
 
+/** The running Lenis, for sections that need to pause scrolling or jump. */
+export const scroller: { lenis?: Lenis } = {}
+
 export function startSmoothScroll() {
   if (calm) return () => {}
   const lenis = new Lenis({ lerp: 0.11, anchors: true })
+  scroller.lenis = lenis
+  if (!document.documentElement.classList.contains('is-ready')) lenis.stop()
   lenis.on('scroll', ScrollTrigger.update)
   const tick = (time: number) => lenis.raf(time * 1000)
   gsap.ticker.add(tick)
@@ -28,6 +33,7 @@ export function startSmoothScroll() {
   return () => {
     gsap.ticker.remove(tick)
     lenis.destroy()
+    scroller.lenis = undefined
   }
 }
 
@@ -35,6 +41,25 @@ export function startSmoothScroll() {
 export function rise(tl: gsap.core.Timeline, targets: Element[] | NodeListOf<Element>, at: number, each = 0.04) {
   gsap.set(targets, { y: 60, autoAlpha: 0 })
   return tl.to(targets, { y: 0, autoAlpha: 1, stagger: each, duration: 0.14, ease: 'power2.out' }, at)
+}
+
+/**
+ * Lets the Tab key reach controls that scrolling hasn't revealed yet. The block stays focusable while
+ * faded out, takes clicks only between `from` and `to`, and focusing it scrolls its scene to `at(target)`.
+ */
+export function reach(tl: gsap.core.Timeline, block: HTMLElement, from: number, to: number, at: (target: Element) => number) {
+  gsap.set(block, { pointerEvents: 'none' })
+  tl.set(block, { pointerEvents: 'auto' }, from)
+  if (to < 1) tl.set(block, { pointerEvents: 'none' }, to)
+  const go = (e: FocusEvent) => {
+    const target = e.target as Element
+    const st = tl.scrollTrigger
+    if (!st || !target.matches(':focus-visible')) return
+    // After the browser's own scroll to the focused element.
+    requestAnimationFrame(() => scroller.lenis?.scrollTo(st.start + (st.end - st.start) * at(target), { immediate: true }))
+  }
+  block.addEventListener('focusin', go)
+  return () => block.removeEventListener('focusin', go)
 }
 
 // Scenes set their own heights once fonts arrive, which can be after ScrollTrigger first measured the page.

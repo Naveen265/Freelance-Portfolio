@@ -2,6 +2,11 @@ import { useRef } from 'react'
 import { gsap, SplitText, useScene } from '../motion'
 
 const cargo = ['#FF4D2E', '#0A0A0B', '#0A0A0B', '#BDBDB6', '#0A0A0B', '#FF4D2E', '#0A0A0B', '#BDBDB6', '#0A0A0B']
+const stints = [
+  { who: 'Avasoft', when: 'Feb 2023 to Aug 2025', months: 31 },
+  { who: 'Zeb', when: 'Sept 2025 to Feb 2026', months: 6 },
+  { who: 'On my own', when: 'Mar 2026 to now', months: 10 },
+]
 
 export default function Career() {
   const count = useRef<HTMLSpanElement>(null)
@@ -31,9 +36,18 @@ export default function Career() {
       x: () => -travel(), ease: 'none',
       scrollTrigger: { trigger: el, start: 'top top', end: 'bottom bottom', scrub: 0.6, invalidateOnRefresh: true },
     })
+    // The strategy bar fills one stint at a time, in step with the panel being read.
+    const strategy = gsap.timeline({
+      defaults: { ease: 'none' },
+      scrollTrigger: { trigger: el, start: 'top top', end: 'bottom bottom', scrub: 0.6, invalidateOnRefresh: true },
+    })
+    const starts = ['.loc', '.freight', '.solo'].map(s => el.querySelector<HTMLElement>(s)!.offsetLeft / track.offsetWidth)
+    el.querySelectorAll('.stint b').forEach((bar, i) => {
+      strategy.fromTo(bar, { scaleX: 0 }, { scaleX: 1, duration: (starts[i + 1] ?? 1) - starts[i] }, starts[i])
+    })
+
     const along = (trigger: string, start: string, end: string) =>
       ({ trigger, containerAnimation: slide, start, end, scrub: 0.4 })
-
     gsap.timeline({ defaults: { ease: 'none' }, scrollTrigger: along('.loc', 'left 34%', 'left -34%') })
       .to(n, { v: 50000, onUpdate: show }, 0)
       .to(extra, { scaleX: 0, height: 0, marginBottom: 0, stagger: { amount: 0.4, from: 'random' } }, 0)
@@ -56,18 +70,18 @@ export default function Career() {
       <div className="career-stage">
         <div className="track">
           <div className="panel panel-intro">
-            <h2>Before the studio, three years inside very large software.</h2>
+            <h2>3.5 years of shipping, in three stints.</h2>
           </div>
 
           <div className="panel loc">
             <div>
               <p className="loc-count"><span ref={count}>50,000</span></p>
-              <h3>lines of React, refactored down from 200,000</h3>
+              <h3>lines of React, down from 200,000</h3>
               <p>
-                At AVASOFT I worked on RACPAD, the Rent-A-Center system used by close to a million people
-                across 2,000 stores in the USA.
+                I helped modernise an enterprise app used by about a million people across 2,000 US stores.
+                Lazy loading, code splitting and Jest tests made it faster and kept it standing.
               </p>
-              <p className="when">AVASOFT, software engineer, 2023 to 2025</p>
+              <p className="when">Software Engineer, Avasoft, 2023 to 2025</p>
             </div>
             <div className="loc-lines" aria-hidden="true">
               {Array.from({ length: 48 }, (_, i) => <i key={i} style={{ width: `${30 + ((i * 37) % 70)}%`, marginLeft: `${((i * 13) % 4) * 6}%` }} />)}
@@ -77,35 +91,46 @@ export default function Career() {
           <div className="panel pulse">
             <h3>40% fewer export errors</h3>
             <p>
-              Pulse checks code quality and pipeline health across projects. I built its PDF export, which prints
-              dashboards, charts and tables exactly as they look on screen.
+              I built a PDF export that prints live dashboards exactly as they look on screen, and the Node.js
+              and Express APIs behind the reports, shipped to AWS through CI/CD.
             </p>
-            <p>I also worked on Hive, an employee assessment tool, in React, Node.js and AWS Lambda.</p>
-            <p className="when">AVASOFT, 2023 to 2025</p>
+            <p className="when">Software Engineer, Avasoft, 2023 to 2025</p>
           </div>
 
           <div className="panel freight">
             <div>
               <h3>Led five frontend engineers on a live rail and shipping platform</h3>
               <p>
-                Lynxis serves 100,000 to 200,000 people in the USA. I owned the frontend architecture and built its
-                live dashboards on WebSockets, which made operations 25% more efficient.
+                More than 100,000 people use it. I owned the React and TypeScript architecture and the code reviews.
+                Real-time updates over WebSockets made operations 25% more efficient.
               </p>
-              <p className="when">Zeb, senior software engineer, 2025 to 2026</p>
+              <p className="when">Senior Software Engineer, Zeb, 2025 to 2026</p>
             </div>
             <div className="rail" aria-hidden="true">
               <div className="train">{[...cargo, ...cargo].map((c, i) => <i key={i} style={{ background: c }} />)}</div>
             </div>
           </div>
 
-          <div className="panel tools">
-            <h3>What I reach for</h3>
-            <ul>
-              {['React', 'TypeScript', 'Node.js', 'Express', 'Next.js', 'PostgreSQL', 'MongoDB', 'AWS', 'WebSockets', 'Three.js', 'Jest'].map(t => <li key={t}>{t}</li>)}
-            </ul>
-            <p>MCA, PSG College of Arts &amp; Science, Coimbatore.</p>
+          <div className="panel solo">
+            <h3>Now I run the whole team: scope, price, build, deploy</h3>
+            <p>
+              I work directly with business owners, as innestolabs. The latest design is a web app with four roles
+              for a retailer with several shops.
+            </p>
+            <p className="when">Freelance Full Stack Engineer, March 2026 to now</p>
+            <p className="study">
+              MCA, PSG College of Arts &amp; Science, 2021 to 2023.<br />
+              BCA, St. Joseph College of Arts &amp; Science, 2018 to 2021.
+            </p>
           </div>
         </div>
+        <ol className="strategy">
+          {stints.map(s => (
+            <li className="stint" key={s.who} style={{ flexGrow: s.months }}>
+              <span><strong>{s.who}</strong> {s.when}</span><i><b /></i>
+            </li>
+          ))}
+        </ol>
       </div>
     </section>
   )
