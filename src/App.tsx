@@ -5,6 +5,7 @@ import { run, view } from './gl/view'
 import Loader from './sections/Loader'
 import Drive from './sections/Drive'
 import Nav from './sections/Nav'
+import Nioh from './sections/Nioh'
 import Hero from './sections/Hero'
 import Machine from './sections/Machine'
 import Studio from './sections/Studio'
@@ -27,15 +28,15 @@ export default function App() {
     }
     let live = true
     let dispose = () => {}
-    const photo = new Image()
-    photo.src = '/portrait.webp'
+    const load = (src: string) => Object.assign(new Image(), { src })
+    const portrait = { human: load('/me.webp'), machine: load('/me-machine.webp'), depth: load('/me-depth.png') }
     fontsReady.then(() => boot.done('fonts'))
-    const decoded = photo.decode().finally(() => boot.done('portrait'))
+    const decoded = Promise.all(Object.values(portrait).map(image => image.decode())).finally(() => boot.done('portrait'))
     const engine = import('./gl/stage').finally(() => boot.done('three'))
     Promise.all([engine, decoded])
       .then(async ([{ createStage }]) => {
         if (!live) return
-        const stop = await createStage(canvas.current!, photo, job => boot.done(job))
+        const stop = await createStage(canvas.current!, portrait, job => boot.done(job))
         if (live) dispose = stop
         else stop()
       })
@@ -96,6 +97,7 @@ export default function App() {
         <Finish />
         <Contact />
       </main>
+      <Nioh />
       <Drive />
     </>
   )

@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, CylinderGeometry, DoubleSide,
+  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, ConeGeometry, CylinderGeometry, DoubleSide,
   ExtrudeGeometry, Group, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, Shape, ShapeGeometry, SphereGeometry, SRGBColorSpace,
   TubeGeometry, Vector2, Vector3,
 } from 'three'
@@ -196,6 +196,8 @@ export type Car = {
   parts: Record<PartName, Group>
   spinners: Group[]
   steerers: Group[]
+  /** Nioh is driving. The ears stream back with speed: `wind` is 0 at rest, 1 flat out. */
+  flap: (wind: number, seconds: number) => void
 }
 
 export function buildCar(): Car {
@@ -249,11 +251,14 @@ export function buildCar(): Car {
     }),
     podLeft: std('#ffffff', 0.34, 0.05, { map: podPaint([1, -1], 118) }),
     podRight: std('#ffffff', 0.34, 0.05, { map: podPaint([-1, 1], 394) }),
+    fur: std('#C4823F', 0.95, 0),
+    cream: std('#F1E6D3', 0.95, 0),
+    soot: std('#2B211C', 0.95, 0),
     fin: std('#ffffff', 0.4, 0.05, { side: DoubleSide }),
   }
   // A little of the paint's own colour glows through, so the shaded side stays orange.
-  for (const m of [mats.orange, mats.paper, mats.tub, mats.cover, mats.podLeft, mats.podRight, mats.fin]) {
-    m.emissive.set(m.map ? '#ffffff' : m === mats.paper ? PAPER : GLOSS)
+  for (const m of [mats.orange, mats.paper, mats.tub, mats.cover, mats.podLeft, mats.podRight, mats.fin, mats.fur, mats.cream]) {
+    m.emissive.set(m.map ? '#ffffff' : m === mats.fin || m === mats.orange ? GLOSS : m.color)
     m.emissiveMap = m.map
     m.emissiveIntensity = 0.36
   }
@@ -306,6 +311,9 @@ export function buildCar(): Car {
     ['orange', new SphereGeometry(0.135, 28, 20).scale(1.12, 1.02, 0.94).translate(0.03, 0.795, 0)],
     ['glass', new SphereGeometry(0.139, 24, 10, 0, Math.PI * 2, 1.18, 0.5).scale(1.12, 1.02, 0.95).translate(0.036, 0.795, 0)],
     ['paper', new SphereGeometry(0.1375, 24, 6, 0, Math.PI * 2, 0.62, 0.14).scale(1.12, 1.02, 0.94).translate(0.03, 0.795, 0)],
+    // A tuft that won't stay under the helmet.
+    ...([[0.09, 0.93, 0, 0.05], [0.02, 0.955, 0.045, 0.055], [0.01, 0.96, -0.04, 0.058], [-0.06, 0.945, 0.01, 0.052], [-0.02, 0.985, 0, 0.04]] as const).map(([x, y, z, r], i): [MatName, BufferGeometry] =>
+      [i % 3 ? 'fur' : 'cream', new SphereGeometry(r, 12, 10).scale(1.25, 0.85, 0.9).rotateZ(0.4).translate(x, y, z)]),
     ...both(s => [
       ['carbon', rod([0.62, 0.62, s * 0.24], [0.56, 0.69, s * 0.5], 0.011)],
       ['orange', new BoxGeometry(0.05, 0.075, 0.17).translate(0.55, 0.71, s * 0.54)],
@@ -317,6 +325,24 @@ export function buildCar(): Car {
       ['metal', rod([1.62, 0.56, s * 0.15], [FRONT, 0.24, s * 0.7], 0.012)],
     ]),
   ])
+
+  const ears = ([1, -1] as const).map(s => {
+    const ear = new Group()
+    build(ear, [
+      ['fur', new SphereGeometry(1, 16, 14).scale(0.105, 0.12, 0.06).translate(0, -0.075, 0)],
+      ['fur', new SphereGeometry(1, 14, 12).scale(0.1, 0.11, 0.058).translate(-0.015, -0.15, s * 0.014)],
+      ['soot', new SphereGeometry(1, 14, 12).scale(0.088, 0.1, 0.052).translate(-0.025, -0.225, s * 0.02)],
+      ['soot', new ConeGeometry(0.055, 0.12, 10).rotateX(Math.PI).translate(-0.035, -0.32, s * 0.026)],
+    ])
+    ear.position.set(-0.005, 0.93, s * 0.115)
+    parts.tub.add(ear)
+    return { ear, s }
+  })
+  const flap = (wind: number, seconds: number) => ears.forEach(({ ear, s }) => {
+    const beat = Math.sin(seconds * (9 + wind * 16) + s) * (0.03 + wind * 0.13)
+    ear.rotation.set(s * (-0.85 - wind * 0.4 + beat * 0.6), 0, -wind * 1.05 + beat)
+  })
+  flap(0, 0)
 
   part('halo', [
     ['carbon', tube([[-0.3, 0.72, -0.27], [-0.08, 0.85, -0.275], [0.3, 0.915, -0.2], [0.52, 0.915, 0], [0.3, 0.915, 0.2], [-0.08, 0.85, 0.275], [-0.3, 0.72, 0.27]], 0.032, 60)],
@@ -435,5 +461,5 @@ export function buildCar(): Car {
   wheel('wheelRR', REAR, 1, 0.38)
   wheel('wheelRL', REAR, -1, 0.38)
 
-  return { root, parts, spinners, steerers }
+  return { root, parts, spinners, steerers, flap }
 }

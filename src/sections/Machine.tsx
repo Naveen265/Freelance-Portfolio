@@ -19,6 +19,12 @@ export default function Machine() {
   const started = useRef(0)
   const touch = matchMedia('(pointer: coarse)').matches
 
+  // Lets Nioh know to keep out of the way.
+  useEffect(() => {
+    document.documentElement.classList.toggle('rebuilding', rebuilt === 0)
+    return () => document.documentElement.classList.remove('rebuilding')
+  }, [rebuilt])
+
   const root = useScene<HTMLElement>(el => {
     const about = el.querySelector<HTMLElement>('.about')!
     const split = new SplitText(about.querySelector('h2'), { type: 'lines', mask: 'lines' })
