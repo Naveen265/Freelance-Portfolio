@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { calm, fontsReady, gsap, useScene } from '../motion'
+import { calm, gsap, useScene } from '../motion'
 import { view } from '../gl/view'
 
 type Letter = { el: HTMLElement; slope: number }
@@ -75,17 +75,19 @@ export default function Hero() {
     const frontLetters = el.querySelectorAll('.hero-front b')
     gsap.timeline({
       defaults: { ease: 'none' },
-      scrollTrigger: { trigger: el, start: 'top top', end: 'bottom bottom', scrub: 0.6 },
+      scrollTrigger: { trigger: el, start: 'top top', end: 'bottom 45%', scrub: 0.6 },
     })
       .to(view, { push: 1, duration: 1 }, 0)
-      .to(view, { toNk: 1, duration: 0.86, ease: 'power1.inOut' }, 0.14)
-      .to(backLetters, { yPercent: -260, duration: 0.6, stagger: { each: 0.04, from: 'center' }, ease: 'power2.in' }, 0.05)
+      // The orange screen turns out to be the face of a key, and the portrait becomes the word on it.
+      .to(view, { pull: 1, duration: 0.68, ease: 'power2.inOut' }, 0.32)
+      .to(view, { toKey: 1, duration: 0.66, ease: 'power1.inOut' }, 0.24)
+      .to(backLetters, { yPercent: -260, duration: 0.28, stagger: { each: 0.02, from: 'center' }, ease: 'power2.in' }, 0)
       .to(frontLetters, {
         xPercent: i => (i - 3) * 90, yPercent: i => 40 + Math.abs(i - 3) * 30, rotation: i => (i - 3) * 9,
-        autoAlpha: 0, duration: 0.42, ease: 'power2.in',
+        autoAlpha: 0, duration: 0.3, ease: 'power2.in',
       }, 0)
-      .to('.hero-side', { autoAlpha: 0, y: -60, duration: 0.2 }, 0)
-      .to(view, { toBlack: 1, duration: 0.42, ease: 'power1.inOut' }, 0.3)
+      .to('.hero-side', { autoAlpha: 0, y: -60, duration: 0.14 }, 0)
+      .to(view, { toBlack: 1, duration: 0.05 }, 0.5)
 
     return () => {
       removeEventListener('resize', fit)
@@ -96,22 +98,18 @@ export default function Hero() {
 
   useEffect(() => {
     if (calm) return
-    let live = true
     let intro: gsap.core.Timeline | undefined
     const play = () => {
       document.documentElement.classList.add('is-ready')
       intro = gsap.timeline()
-        .from('.hero-back i', { yPercent: 115, duration: 1.1, stagger: 0.05, ease: 'expo.out' }, 0.1)
-        .from('.hero-front i', { yPercent: 115, duration: 1.1, stagger: 0.045, ease: 'expo.out' }, 0.45)
-        .to(view, { build: 1.6, duration: 2.2, ease: 'none' }, 0.25)
-        .fromTo('.hero-side > *', { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.7, stagger: 0.1, ease: 'power2.out' }, 1.3)
+        .from('.hero-back i', { yPercent: 115, duration: 1.1, stagger: 0.05, ease: 'expo.out' }, 0.62)
+        .from('.hero-front i', { yPercent: 115, duration: 1.1, stagger: 0.045, ease: 'expo.out' }, 0.9)
+        .to(view, { build: 1.6, duration: 2.1, ease: 'none' }, 1.2)
+        .fromTo('.hero-side > *', { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.7, stagger: 0.1, ease: 'power2.out' }, 2.1)
     }
-    Promise.all([fontsReady, new Promise(r => {
-      addEventListener('stage-ready', r, { once: true })
-      setTimeout(r, 4000)
-    })]).then(() => requestAnimationFrame(() => live && play()))
+    addEventListener('lights-out', play, { once: true })
     return () => {
-      live = false
+      removeEventListener('lights-out', play)
       intro?.revert()
     }
   }, [])
@@ -121,13 +119,16 @@ export default function Hero() {
       <div className="hero-back name" ref={back} aria-hidden="true">{letters('NAVEEN')}</div>
       <section className="hero" id="top" data-tone="orange" ref={root}>
         <div className="hero-stage">
-          <h1 className="sr-only">Naveen John Kennedy, full-stack developer and founder of innestolabs</h1>
+          <h1 className="sr-only">Naveen John Kennedy, Full Stack and Applied AI Engineer, founder of innestolabs</h1>
           <img className="hero-still" src="/portrait.webp" alt="" />
           <div className="hero-side hero-left">
-            <p>Full-stack developer in Chennai. Founder of innestolabs, a web and software studio.</p>
+            <p>Based in Chennai, founder of innestolabs. In love with fast cars and clean code.</p>
           </div>
           <div className="hero-side hero-right">
-            <a className="button" href="#work">See the work</a>
+            <p className="hero-title" aria-hidden="true">Full Stack and Applied AI Engineer</p>
+            <a className="hero-go" href="#about" aria-label="More about me">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15M5.5 12.5 12 19l6.5-6.5" /></svg>
+            </a>
           </div>
           <div className="hero-front name" aria-hidden="true">{letters('KENNEDY')}</div>
         </div>
