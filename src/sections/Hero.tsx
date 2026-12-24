@@ -87,6 +87,8 @@ export default function Hero() {
         autoAlpha: 0, duration: 0.3, ease: 'power2.in',
       }, 0)
       .to('.hero-side', { autoAlpha: 0, y: -60, duration: 0.14 }, 0)
+      // The dark behind those words goes with them, or it would slide up over the next scene.
+      .fromTo('.hero-stage', { '--dark': 1 }, { '--dark': 0, duration: 0.18 }, 0.12)
       .to(view, { toBlack: 1, duration: 0.05 }, 0.5)
 
     return () => {
