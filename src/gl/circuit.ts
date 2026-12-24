@@ -359,9 +359,11 @@ export function buildCircuit(coarse: boolean) {
   const shadow = new Mesh(new PlaneGeometry(6.6, 2.9), flat({
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4,
     map: canvasTexture(256, 128, c => {
-      c.filter = 'blur(11px)'
-      c.fillStyle = 'rgba(0,0,0,0.86)'
-      c.fillRect(30, 26, 196, 76)
+      // Safari has no canvas blur, so this is the shadow of a box drawn out of sight.
+      c.shadowColor = 'rgba(0,0,0,0.86)'
+      c.shadowBlur = 28
+      c.shadowOffsetX = 400
+      c.fillRect(30 - 400, 26, 196, 76)
     }),
   }))
   shadow.geometry.rotateX(-Math.PI / 2)

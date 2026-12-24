@@ -6,33 +6,21 @@ float vnoise(vec2 p){
   return mix(mix(hash(i), hash(i + vec2(1,0)), f.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y);
 }
 float fbm(vec2 p){ return vnoise(p) * 0.55 + vnoise(p * 2.1) * 0.3 + vnoise(p * 4.3) * 0.15; }
-/** 0 to 1: how far the piece resting at this clip position has turned to the machine. */
-float machineAt(sampler2D trail, vec4 clip, float seed, float hover){
-  float heat = texture2D(trail, clip.xy / clip.w * 0.5 + 0.5).r * hover;
-  return smoothstep(0.0, 0.1, heat - 0.25 - seed * 0.3);
-}
 float dissolveAt(vec2 uv){ return clamp(fbm(uv * vec2(9.0, 6.0)) * 0.7 + (1.0 - uv.y) * 0.3, 0.02, 0.98); }
 `
 
-/**
- * The portrait is a mosaic of the logo's chevron: it assembles on load and loosens on scroll.
- * It shows the person; pieces under the pointer flip over to the machine and flip back once it has gone.
- */
+/** The portrait is a mosaic of the logo's chevron: it assembles on load and loosens on scroll. */
 export const portraitVertex = /* glsl */ `
 attribute vec3 aCenter;
 attribute vec2 aSeed;
 attribute float aSide;
 uniform float uBuild;
 uniform float uLoose;
-uniform sampler2D uTrail;
-uniform float uHover;
-varying float vMachine;
 varying vec2 vUv;
 varying float vSide;
 varying float vSeed;
 varying float vShade;
 
-${noise}
 float ease(float t){ t = clamp(t, 0.0, 1.0); return 1.0 - pow(1.0 - t, 4.0); }
 mat3 turn(float x, float y){
   float cx = cos(x), sx = sin(x), cy = cos(y), sy = sin(y);
@@ -48,31 +36,30 @@ void main(){
   float delay = length(aCenter.xy - vec2(0.03, 0.12)) * 0.75 + aSeed.x * 0.22;
   float away = 1.0 - ease((uBuild - delay) / 0.6);
   float busy = max(loose, away);
-  float side = machineAt(uTrail, projectionMatrix * modelViewMatrix * vec4(aCenter, 1.0), aSeed.y, uHover);
-  float flip = sin(side * 3.14159);
-  vMachine = step(0.5, side);
 
   mat3 spin = turn(
     loose * (aSeed.x - 0.5) * 0.9 + away * (aSeed.x - 0.5) * 7.0,
-    loose * (aSeed.y - 0.5) * 1.2 + away * (aSeed.y - 0.5) * 10.0 + flip * 1.5 * (side < 0.5 ? 1.0 : -1.0));
+    loose * (aSeed.y - 0.5) * 1.2 + away * (aSeed.y - 0.5) * 10.0);
 
   vec3 local = position - aCenter;
-  local.z = local.z * (1.0 - flip) - aSide * (0.022 * smoothstep(0.0, 0.10, busy) + 0.006 * flip);
+  local.z -= aSide * 0.022 * smoothstep(0.0, 0.10, busy);
   local *= mix(1.0, 0.97, loose) * smoothstep(1.0, 0.7, away);
 
   vec3 p = aCenter + spin * local;
-  p.z += flip * 0.02 + loose * (0.05 + 0.17 * aSeed.y) + away * (0.3 + 0.9 * aSeed.x);
+  p.z += loose * (0.05 + 0.17 * aSeed.y) + away * (0.3 + 0.9 * aSeed.x);
   p.xy += (vec2(aSeed.y, fract(aSeed.x * 7.3)) - 0.5) * vec2(2.4, 1.5) * away;
 
   const vec3 LIGHT = vec3(-0.45, 0.65, 1.0);
-  vShade = mix(1.0, clamp(abs(dot(spin * vec3(0.0, 0.0, 1.0), LIGHT)), 0.55, 1.4), smoothstep(0.0, 0.3, max(busy, flip)));
+  vShade = mix(1.0, clamp(abs(dot(spin * vec3(0.0, 0.0, 1.0), LIGHT)), 0.55, 1.4), smoothstep(0.0, 0.3, busy));
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 }`
 
 export const portraitFragment = /* glsl */ `
-uniform sampler2D uHuman;
-uniform sampler2D uMachine;
-varying float vMachine;
+uniform sampler2D uPhoto;
+uniform sampler2D uNormal;
+uniform sampler2D uEyes; // whites above, irises below, cut from this same picture
+uniform vec4 uLook; // how far each iris has moved, in the picture's pixels
+uniform vec3 uLight; // where the visitor's lamp is, in the portrait's own space, and how bright
 uniform vec3 uEdge;
 uniform float uGone;
 varying vec2 vUv;
@@ -81,14 +68,25 @@ varying float vShade;
 ${noise}
 
 void main(){
-  vec4 photo = vMachine > 0.5 ? texture2D(uMachine, vUv) : texture2D(uHuman, vUv);
+  vec4 photo = texture2D(uPhoto, vUv);
   if (photo.a < 0.01 || dissolveAt(vUv) < uGone) discard;
   bool plain = vSide > 0.5 || !gl_FrontFacing;
   if (plain) {
     if (photo.a < 0.5) discard;
     gl_FragColor = vec4(uEdge * min(vShade, 1.0), 1.0);
   } else {
-    gl_FragColor = vec4(photo.rgb * 1.05 * vShade, photo.a);
+    vec2 px = vec2(vUv.x * 1920.0, (1.0 - vUv.y) * 1280.0) - vec2(775.0, 540.0);
+    if (px.x > 0.0 && px.y > 0.0 && px.x < 370.0 && px.y < 80.0) {
+      vec4 white = texture2D(uEyes, vec2(px.x / 370.0, 1.0 - px.y / 160.0));
+      vec2 from = px - (px.x < 185.0 ? uLook.xy : uLook.zw);
+      vec4 iris = texture2D(uEyes, vec2(from.x / 370.0, 0.5 - clamp(from.y, 1.0, 79.0) / 160.0));
+      photo.rgb = photo.rgb * (1.0 - white.a) + iris.rgb * white.a + white.rgb * (1.0 - iris.a);
+    }
+    vec3 n = normalize(texture2D(uNormal, vUv).rgb * 2.0 - 1.0);
+    vec3 to = vec3(uLight.xy - (vUv - 0.5) * vec2(1.5, 1.0), 0.3);
+    float d = length(to);
+    float lit = max(dot(n, to / d), 0.0) / (1.0 + d * d * 4.5);
+    gl_FragColor = vec4(photo.rgb * 1.05 * vShade * mix(1.0, 0.82 + lit * 0.56, uLight.z), photo.a);
   }
 }`
 
@@ -180,8 +178,7 @@ void main(){
 export const pointsVertex = /* glsl */ `
 attribute vec3 aKey;
 attribute vec3 aGraft;
-attribute vec3 aHuman;
-attribute vec3 aMachine;
+attribute vec3 aColor;
 attribute vec2 aUv;
 attribute vec4 aTraits; // random, unused, is dot, side wall of the mark
 uniform mat4 uPortraitIn;
@@ -195,8 +192,6 @@ uniform float uPixel;
 uniform vec2 uPointer;
 uniform float uReach;
 uniform float uAspect;
-uniform sampler2D uTrail;
-uniform float uHover;
 varying vec3 vColor;
 ${noise}
 float ease(float t){ t = clamp(t, 0.0, 1.0); return t * t * t * (t * (t * 6.0 - 15.0) + 10.0); }
@@ -228,7 +223,7 @@ void main(){
 
   float graftWall = aTraits.w;
   vec3 gr = mix(mix(vec3(0.039, 0.039, 0.043), vec3(0.33, 0.33, 0.35), graftWall), mix(vec3(1.0, 0.302, 0.18), vec3(0.72, 0.28, 0.11), graftWall), aTraits.z);
-  vColor = mix(mix(mix(aHuman, aMachine, machineAt(uTrail, projectionMatrix * viewMatrix * uPortraitIn * vec4(position, 1.0), r, uHover)) * 1.25, vec3(0.039, 0.039, 0.043), t1 * t1 * t1), gr, t2);
+  vColor = mix(mix(aColor * 1.25, vec3(0.039, 0.039, 0.043), t1 * t1 * t1), gr, t2);
 
   float visible = step(n, uShape * 2.0);
   vec4 mv = viewMatrix * vec4(p, 1.0);
@@ -246,9 +241,10 @@ void main(){
 export const shadeFragment = /* glsl */ `
 uniform float uAmount;
 uniform float uWide;
+uniform float uLine; // where the words begin on a narrow screen
 varying vec2 vUv;
 void main(){
-  float dark = mix(1.0 - smoothstep(0.45, 0.63, vUv.y), 1.0 - smoothstep(0.38, 0.54, vUv.x), uWide);
+  float dark = mix(1.0 - smoothstep(uLine - 0.09, uLine + 0.09, vUv.y), 1.0 - smoothstep(0.38, 0.54, vUv.x), uWide);
   gl_FragColor = vec4(0.039, 0.039, 0.043, dark * 0.92 * uAmount);
 }`
 

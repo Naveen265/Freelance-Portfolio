@@ -4,6 +4,7 @@ import {
   PerspectiveCamera, Plane, PlaneGeometry, Raycaster, Scene, ShaderMaterial, Shape, SRGBColorSpace, Vector2, Vector3, Vector4,
 } from 'three'
 import { zones } from '../stack'
+import { buildSheets, SHEET } from './sheets'
 import { hand, KEY as KEY_HIT, view } from './view'
 
 const ORANGE = '#FF4D2E'
@@ -87,8 +88,6 @@ function print(name: string, w: number, d: number, density: number) {
   t.anisotropy = 8
   return t
 }
-
-export const keyPrint = () => print('Tap', 1, 1, 256).image as HTMLCanvasElement
 
 const faceVertex = /* glsl */ `
 varying vec2 vUv;
@@ -312,9 +311,11 @@ export function buildBoard(coarse: boolean) {
   const glowCanvas = document.createElement('canvas')
   glowCanvas.width = glowCanvas.height = 128
   const g = glowCanvas.getContext('2d')!
-  g.filter = 'blur(13px)'
-  g.fillStyle = '#fff'
-  g.fillRect(34, 34, 60, 60)
+  // Safari has no canvas blur, so this is the shadow of a square drawn out of sight.
+  g.fillStyle = g.shadowColor = '#fff'
+  g.shadowBlur = 34
+  g.shadowOffsetX = 200
+  g.fillRect(34 - 200, 34, 60, 60)
   const glowMap = new CanvasTexture(glowCanvas)
   glowMap.colorSpace = SRGBColorSpace
 
@@ -370,6 +371,8 @@ export function buildBoard(coarse: boolean) {
   const well = new Mesh(block(KEY.size + 0.7, KEY.size + 0.7, 0.5, 0.6), new MeshStandardMaterial({ color: '#1A1A1D', roughness: 0.5, envMapIntensity: 0.5 }))
   well.position.set(KEY.x, 0, KEY.z)
   scene.add(key, well)
+  const sheets = buildSheets((w, d, h, r) => block(w, d, h, r, 0.05), { x: KEY.x, z: KEY.z, size: KEY.size, top: TOP }, glowMap)
+  scene.add(sheets.root)
 
   // Camera stops: the key, the five zones, then everything.
   const stops = [
@@ -377,9 +380,9 @@ export function buildBoard(coarse: boolean) {
     ...boxes.map((b, i) => ({ ...b, z: i === 4 ? b.z - 4.5 : b.z, pitch: i === 4 ? 0.86 : 0.98, yaw: [-0.2, 0.16, 0.2, -0.16, 0][i] })),
     { x: 8.4, z: 10.3, w: 30, d: 22, pitch: 1.06, yaw: -0.08 },
   ]
-  /** Beside the introduction: the key alone, turned the other way. */
-  const beside = { x: KEY.x, z: KEY.z + 0.3, w: 7.4, d: 6, pitch: 0.92, yaw: 0.5 }
-  /** Where the key's face is on screen, and how big next to when it filled it. */
+  /** Beside the introduction: the three sheets, turned the other way. */
+  const beside = { x: KEY.x + 0.35, z: KEY.z + 0.7, w: 9.4, d: 8.4, pitch: 0.8, yaw: 0.5 }
+  /** Where the finished screen is on the visitor's, and how big next to when it filled it. */
   const spot = { x: 0, y: 0, scale: 1 }
   const toScreen = new Matrix4()
   const corner = new Vector3()
@@ -391,6 +394,8 @@ export function buildBoard(coarse: boolean) {
   const hit = new Vector3()
   const ndc = new Vector2()
   let tapAge = 9
+  let room = 0.486
+  let roomAll = 0.44
   let push = 0
   const grip = new Vector3()
   const ripple = (x: number, z: number) => { tapAge = 0; traces.material.uniforms.uTap.value.set(x, z, 0, 0) }
@@ -399,7 +404,7 @@ export function buildBoard(coarse: boolean) {
   hand.hit = (x, y) => {
     if (view.board < 0.5 || view.pull < 0.95) return -1
     aimAt(x, y)
-    const seen = ray.intersectObjects([...bodies, cap], false)[0]?.object
+    const seen = ray.intersectObjects(view.near > 0.7 ? [...bodies, cap] : bodies, false)[0]?.object
     if (seen === cap) return KEY_HIT
     const i = bodies.indexOf(seen as (typeof bodies)[number])
     return i >= 0 && view.signal > chips[i].arrive ? i : -1
@@ -563,12 +568,15 @@ export function buildBoard(coarse: boolean) {
   let pressed = false
 
   /** How far back the camera has to stand for a stop to fill its share of the screen. */
-  const distanceTo = (s: (typeof stops)[number], aspect: number, wide: boolean, last: boolean) => {
+  const distanceTo = (s: (typeof stops)[number], aspect: number, wide: boolean, last: boolean, share = 0.42) => {
     const half = Math.tan((camera.fov * Math.PI) / 360)
     const across = (wide ? 0.52 : 0.92) * aspect
-    const down = wide ? (last ? 0.84 : 0.74) : last ? 0.36 : 0.42
+    const down = wide ? (last ? 0.84 : 0.74) : last ? roomAll - 0.08 : share
     return Math.max(s.w / 2 / (half * across), (s.d * Math.sin(s.pitch)) / 2 / (half * down)) + (s.d * Math.cos(s.pitch)) / 2
   }
+
+  /** How much of the finished app, top to bottom, the hero looks at. */
+  const seenTall = (aspect: number) => Math.min(SHEET.d * 0.94, (SHEET.w * 0.94) / aspect)
 
   function update(time: number, dt: number, width: number, height: number, drift: { x: number; y: number }) {
     const aspect = width / height
@@ -588,13 +596,13 @@ export function buildBoard(coarse: boolean) {
     const pull = view.pull
     if (k === 0 && view.near < 1) {
       const n = view.near
-      const far = distanceTo(beside, aspect, wide, false)
-      // It starts so close, and so square on, that the face of the key is the whole screen.
-      const close = (FACE * 0.93) / (2 * Math.tan((camera.fov * Math.PI) / 360) * Math.max(1, aspect))
+      const far = distanceTo(beside, aspect, wide, false, (room - 0.08) * 0.78)
+      // It starts so close, and so square on, that the finished app is the whole screen.
+      const close = seenTall(aspect) / (2 * Math.tan((camera.fov * Math.PI) / 360))
       const tip = pull * pull * (3 - 2 * pull)
       const ease = (from: number, u: number, v: number) => { const m = from + (u - from) * tip; return m + (v - m) * n }
       now.x = ease(KEY.x, beside.x, now.x)
-      now.y = ease(TOP, 0.3, 0.3)
+      now.y = ease(SHEET.top, 1.7, 0.3)
       now.z = ease(KEY.z, beside.z, now.z)
       now.pitch = ease(1.5, beside.pitch - drift.y * 0.05, now.pitch)
       now.yaw = ease(0, beside.yaw + drift.x * 0.12, now.yaw)
@@ -608,7 +616,9 @@ export function buildBoard(coarse: boolean) {
       look.z + Math.cos(now.yaw) * Math.cos(now.pitch) * now.distance)
     camera.lookAt(look)
     // Slide the picture, not the camera, so the words get their half of the screen and nothing skews.
-    camera.setViewOffset(width, height, wide ? -width * 0.215 * pull : 0, (wide ? -height * 0.015 : height * (k > 5.5 ? 0.25 : 0.2)) * pull, width, height)
+    const last = Math.max(0, Math.min(1, k - (stops.length - 2)))
+    const lift = k > 0 ? 0.2 + (0.47 - roomAll / 2 - 0.2) * last : (0.455 - room / 2) * (1 - view.near) + 0.2 * view.near
+    camera.setViewOffset(width, height, wide ? -width * 0.215 * pull : 0, (wide ? -height * 0.015 : height * lift) * pull, width, height)
     camera.updateMatrixWorld()
     handle(dt)
 
@@ -617,16 +627,19 @@ export function buildBoard(coarse: boolean) {
     key.position.y = 0.5 - Math.max(view.press, push) * 0.62
     if (view.press > 0.95 && !pressed) ripple(KEY.x, KEY.z)
     pressed = view.press > 0.95
-    label.material.uniforms.uInked.value = Math.max(0, Math.min(1, (view.toKey - 0.93) / 0.06))
+    // The key waits out of sight until the sheets have folded into its shape.
+    key.visible = well.visible = view.near >= 0.6 || view.part > 0
+    label.material.uniforms.uInked.value = view.part > 0 ? 1 : Math.max(0, Math.min(1, (view.near - 0.62) / 0.2))
+    sheets.update(dt, camera, drift)
     if (view.toKey < 1) {
-      key.updateMatrixWorld(true)
-      toScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(label.matrixWorld)
+      sheets.root.updateMatrixWorld(true)
+      toScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(sheets.top.matrixWorld)
       const wideNow = corner.set(0.5, 0, 0).applyMatrix4(toScreen).x
       const tallNow = corner.y
       corner.set(-0.5, 0, 0).applyMatrix4(toScreen)
       const across = Math.hypot((wideNow - corner.x) * aspect, tallNow - corner.y)
       corner.set(0, 0, 0).applyMatrix4(toScreen)
-      Object.assign(spot, { x: corner.x, y: corner.y, scale: Math.min(1, (across * 0.93) / (2 * Math.max(1, aspect))) })
+      Object.assign(spot, { x: corner.x, y: corner.y, scale: Math.min(1, (across * seenTall(aspect)) / (2 * SHEET.w)) })
     }
 
     tapAge += dt
@@ -658,5 +671,14 @@ export function buildBoard(coarse: boolean) {
     })
   }
 
-  return { scene, camera, update, tidy, spot, toScreen }
+  /** How much of a narrow screen lies above the introduction, and above the list of everything. */
+  const frame = (intro: number, all: number) => { room = intro; roomAll = Math.max(0.24, all) }
+
+  /** Where the words begin right now, from the top. */
+  const words = () => {
+    const last = Math.max(0, Math.min(1, view.part - (stops.length - 2)))
+    return view.part > 0 ? 0.49 + (roomAll - 0.49) * last : room + (0.49 - room) * view.near
+  }
+
+  return { scene, camera, update, tidy, frame, words, spot, toScreen }
 }
