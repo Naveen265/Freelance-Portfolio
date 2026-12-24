@@ -80,8 +80,8 @@ export function roam(el: HTMLElement) {
     if (atTop) {
       const r = name.getBoundingClientRect()
       ground = r.top + size * 0.03
-      // On a phone the face fills the middle, so Nioh keeps to one end of the name.
-      spans = [phone ? [r.right - r.width * 0.36, r.right - size * 0.4] : [r.left + size * 0.4, r.right - size * 0.4]]
+      // The face fills the middle, so Nioh keeps to the right-hand end of the name.
+      spans = [[r.right - r.width * 0.36, r.right - size * 0.4]]
     } else {
       let floor = innerHeight - 8
       document.querySelectorAll('.strategy, .contact footer').forEach(n => {

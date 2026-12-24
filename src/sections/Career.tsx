@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { Mark } from '../brand'
 import { gsap, SplitText, useScene } from '../motion'
 import Refactor from './Refactor'
@@ -7,7 +7,7 @@ import Refactor from './Refactor'
 const cargo = [
   { big: '100,000+', small: 'people on the platform I led the frontend for', from: 'Zeb', paint: 'orange' },
   { big: '25%', small: 'more efficient operations, with live updates', from: 'Zeb', paint: 'black' },
-  { big: '5', small: 'frontend engineers led', from: 'Zeb', paint: 'grey' },
+  { big: 'Team lead', small: 'for the frontend engineers', from: 'Zeb', paint: 'grey' },
   { big: '1 million', small: 'people using the app I helped modernise', from: 'Avasoft', paint: 'black' },
   { big: '2,000', small: 'US stores running it', from: 'Avasoft', paint: 'orange' },
   { big: '150,000', small: 'lines of code we didn’t need', from: 'Avasoft', paint: 'grey' },
@@ -25,20 +25,23 @@ const stints = [
 export default function Career() {
   const count = useRef<HTMLSpanElement>(null)
   const shrink = useRef({ done: 0 }).current
+  const [done, setDone] = useState(false)
   const root = useScene<HTMLElement>((el, wide) => {
     const train = el.querySelector<HTMLElement>('.train')!
     const n = { v: 200000 }
     const show = () => {
       shrink.done = (200000 - n.v) / 150000
       count.current!.textContent = (Math.round(n.v / 1000) * 1000).toLocaleString('en-US')
+      setDone(shrink.done > 0.995)
     }
     show()
-    const restore = () => { shrink.done = 1; count.current!.textContent = '50,000' }
+    const restore = () => { shrink.done = 1; setDone(true); count.current!.textContent = '50,000' }
 
     if (!wide) {
       el.style.height = ''
-      gsap.timeline({ scrollTrigger: { trigger: '.loc', start: 'top 60%', end: 'bottom 70%', scrub: 0.6 }, defaults: { ease: 'none' } })
-        .to(n, { v: 50000, onUpdate: show }, 0)
+      gsap.timeline({ scrollTrigger: { trigger: '.loc', start: 'top 25%', end: 'bottom bottom', scrub: 0.6 }, defaults: { ease: 'none' } })
+        .to(n, { v: 50000, duration: 0.62, ease: 'sine.inOut', onUpdate: show }, 0)
+        .to({}, { duration: 0.38 })
       gsap.fromTo(train, { x: () => innerWidth * 0.3 }, { x: () => innerWidth * 0.8 - train.offsetWidth, ease: 'none', scrollTrigger: { trigger: '.rail', start: 'top 95%', end: 'top 12%', scrub: 0.6, invalidateOnRefresh: true } })
       return restore
     }
@@ -48,8 +51,19 @@ export default function Career() {
     const size = () => { el.style.height = `${travel() + innerHeight}px` }
     size()
     addEventListener('resize', size)
+    // The refactor stands still on screen while the number falls, and for a good while after it lands on 50,000.
+    const loc = el.querySelector<HTMLElement>('.loc')!
+    const still = loc.querySelector<HTMLElement>('.loc-still')!
+    const hold = () => {
+      const past = -(loc.offsetLeft + Number(gsap.getProperty(track, 'x')))
+      const spare = loc.offsetWidth - still.offsetWidth
+      gsap.set(still, { x: Math.max(0, Math.min(spare, past)) })
+      const k = Math.max(0, Math.min(1, (past + innerWidth * 0.12) / (spare * 0.62 + innerWidth * 0.12)))
+      const v = 200000 - 150000 * k * k * (3 - 2 * k)
+      if (v !== n.v) { n.v = v; show() }
+    }
     const slide = gsap.to(track, {
-      x: () => -travel(), ease: 'none',
+      x: () => -travel(), ease: 'none', onUpdate: hold,
       scrollTrigger: { trigger: el, start: 'top top', end: 'bottom bottom', scrub: 0.6, invalidateOnRefresh: true },
     })
     // The strategy bar fills one stint at a time, in step with the panel being read.
@@ -64,8 +78,7 @@ export default function Career() {
 
     const along = (trigger: string, start: string, end: string) =>
       ({ trigger, containerAnimation: slide, start, end, scrub: 0.4 })
-    gsap.timeline({ defaults: { ease: 'none' }, scrollTrigger: along('.loc', 'left 34%', 'left -34%') })
-      .to(n, { v: 50000, onUpdate: show }, 0)
+    hold()
     gsap.fromTo(train, { x: () => innerWidth * 0.12 }, { x: () => innerWidth * 1.35 - train.offsetWidth, ease: 'none', scrollTrigger: along('.freight', 'left right', 'right left') })
     const split = new SplitText(el.querySelectorAll('.panel h3'), { type: 'words' })
     split.words.forEach(word => gsap.from(word, {
@@ -75,6 +88,7 @@ export default function Career() {
     return () => {
       removeEventListener('resize', size)
       el.style.height = ''
+      gsap.set(still, { clearProps: 'transform' })
       split.revert()
       restore()
     }
@@ -89,6 +103,7 @@ export default function Career() {
           </div>
 
           <div className="panel loc">
+            <div className="loc-still">
             <div>
               <p className="loc-count"><span ref={count}>50,000</span></p>
               <h3>lines of React, down from 200,000</h3>
@@ -100,8 +115,9 @@ export default function Career() {
             </div>
             <figure className="loc-tiles">
               <Refactor shrink={shrink} />
-              <figcaption>One tile is 1,000 lines. Give them a push.</figcaption>
+              <figcaption>{done ? '200 tiles are now 50. One tile is 1,000 lines.' : 'One tile is 1,000 lines. Give them a push.'}</figcaption>
             </figure>
+            </div>
           </div>
 
           <div className="panel pulse">
@@ -115,7 +131,7 @@ export default function Career() {
 
           <div className="panel freight">
             <div>
-              <h3>Led five frontend engineers on a live rail and shipping platform</h3>
+              <h3>Led frontend engineers on a live rail and shipping platform</h3>
               <p>
                 More than 100,000 people use it. I owned the React and TypeScript architecture and the code reviews.
                 Real-time updates over WebSockets made operations 25% more efficient.

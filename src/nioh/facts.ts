@@ -11,7 +11,7 @@ NAVEEN
 
 CAREER
 - Avasoft, Software Engineer, February 2023 to August 2025. Helped modernise an enterprise app used by about a million people across 2,000 US stores, taking its React code from 200,000 lines down to 50,000, with lazy loading, code splitting and Jest tests. Built a PDF export that prints live dashboards exactly as they look on screen, with 40% fewer export errors, and the Node.js and Express APIs behind the reports, shipped to AWS through CI/CD.
-- Zeb, Senior Software Engineer, September 2025 to February 2026. Led five frontend engineers on a live rail and shipping platform used by more than 100,000 people. Owned the React and TypeScript architecture and the code reviews. Real-time updates over WebSockets made operations 25% more efficient.
+- Zeb, Senior Software Engineer, September 2025 to February 2026. Led frontend engineers on a live rail and shipping platform used by more than 100,000 people. Owned the React and TypeScript architecture and the code reviews. Real-time updates over WebSockets made operations 25% more efficient.
 - Freelance Full Stack Engineer as innestolabs, March 2026 to now. Works directly with business owners. The latest design is a web app with four roles for a retailer with several shops.
 - Education: MCA, PSG College of Arts & Science, 2021 to 2023. BCA, St. Joseph College of Arts & Science, 2018 to 2021.
 
@@ -27,7 +27,7 @@ INNESTOLABS
 PROOF THAT PROJECTS GET FINISHED
 - Empire Constructions is live at empireconstructions.in. Naveen took it from scope and price to launch, directly with the owner.
 - Its CEO and founder, Er. Raj Kumar, wrote a public review on innestolabs.com. In his words: "communication was clear and consistent", they "handled changes professionally, and kept us updated throughout the development process", and "even after the project was completed, the team continued to provide support". He would "definitely recommend their services".
-- Before innestolabs: production software at Avasoft for about a million users, and at Zeb leading five engineers on a platform used by more than 100,000 people.
+- Before innestolabs: production software at Avasoft for about a million users, and at Zeb leading frontend engineers on a platform used by more than 100,000 people.
 - This portfolio itself is Naveen's work: React, TypeScript, Three.js and GSAP, custom 3D with no template.
 - Not finished yet, and said openly: Zetory is built but not public, SiteLedger is in development, and a farm-shop online store and a chilled-meat retail app with four roles are in progress.
 

@@ -6,7 +6,7 @@ export const view = {
   launch: 0,
   build: 0,
   push: 0,
-  /** The portrait breaking up into the word on the key, while the camera pulls back from the key's orange face. */
+  /** The portrait breaking up into the finished app, while the camera pulls back from its orange screen. */
   toKey: 0,
   pull: 0,
   near: 0,
@@ -44,6 +44,9 @@ export const hand = {
   /** The chip being explained, and the one being held. */
   chip: -1,
   held: -1,
+  /** The sheet named by the word being pointed at in the introduction, and whether a mouse is over the scene. */
+  sheet: -1,
+  over: false,
   /** How many chips are in their sockets. */
   plugged: 0,
   /** Filled in by the board. `hit` gives a chip index, KEY for the button, or -1. */

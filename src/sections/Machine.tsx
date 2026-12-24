@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { calm, gsap, reach, ScrollTrigger, scroller, SplitText, useScene } from '../motion'
 import { hand, KEY, lapTime, pickChip, view } from '../gl/view'
 import { chips, zones } from '../stack'
@@ -97,8 +97,10 @@ export default function Machine() {
     // Swiping scrolls on a phone, so chips can only be picked up there once the whole board is in view.
     const canGrab = (type: string) => type !== 'touch' || view.part > 5.9
 
+    let lift = 0
     const move = (e: PointerEvent) => {
       place(e)
+      hand.over = e.pointerType !== 'touch' && onPage(e)
       if (hand.held >= 0) return
       if (e.pointerType === 'touch') return
       const over = onPage(e) ? hand.hit(hand.x, hand.y) : -1
@@ -108,6 +110,10 @@ export default function Machine() {
     const down = (e: PointerEvent) => {
       if (e.button || !onPage(e)) return
       place(e)
+      // A finger can't hover, so a tap on a sheet holds it out for a while.
+      hand.over = true
+      clearTimeout(lift)
+      if (e.pointerType === 'touch') lift = window.setTimeout(() => { hand.over = false }, 3200)
       const over = hand.hit(hand.x, hand.y)
       if (over >= 0) pickChip(over)
       if (over === KEY || (over >= 0 && canGrab(e.pointerType))) hand.grab(over)
@@ -129,6 +135,14 @@ export default function Machine() {
       if (e.touches.length === 1 && onPage(e) && canGrab('touch') && hand.hit(t.clientX / innerWidth, t.clientY / innerHeight) >= 0) e.preventDefault()
     }
     const show = () => setPicked(hand.chip)
+    const gone = () => { hand.over = false; hand.sheet = -1 }
+    // The word lights up with its sheet.
+    // SplitText leaves copies of the words behind, so they are found by number, not by order.
+    const say = (e: Event) => el.querySelectorAll<HTMLElement>('.does').forEach(word => { word.dataset.on = String(Number(word.dataset.sheet) === (e as CustomEvent<number>).detail) })
+    const point = (e: PointerEvent) => { hand.sheet = Number((e.target as Element).closest<HTMLElement>('.does')?.dataset.sheet ?? -1) }
+    el.addEventListener('pointerover', point)
+    addEventListener('sheet', say)
+    el.addEventListener('pointerleave', gone)
     const count = () => {
       setLoose(chips.length - hand.plugged)
       if (hand.plugged === chips.length && started.current) {
@@ -145,6 +159,10 @@ export default function Machine() {
     el.addEventListener('click', tap)
     el.addEventListener('touchstart', hold, { passive: false })
     return () => {
+      clearTimeout(lift)
+      removeEventListener('sheet', say)
+      el.removeEventListener('pointerleave', gone)
+      el.removeEventListener('pointerover', point)
       removeEventListener('chip', show)
       removeEventListener('plugged', count)
       el.removeEventListener('pointermove', move)
@@ -177,9 +195,16 @@ export default function Machine() {
       <span className="stack-anchor" id="stack" style={{ top: `calc((100% - 100vh) * ${FIRST + 0.03})` }} />
       <div className="scene-stage">
         <div className="about">
-          <h2>I design, build and ship web apps people rely on every day.</h2>
+          <h2>
+            I {['design', 'build', 'ship'].map((word, i) => (
+              <Fragment key={word}>
+                {['', ', ', ' and '][i]}
+                <span className="does" data-sheet={i}>{word}</span>
+              </Fragment>
+            ))} web apps people rely on every day.
+          </h2>
           <p>
-            In 3.5 years I’ve led five engineers on a platform more than 100,000 people use, and worked on another
+            In 3.5 years I’ve led frontend engineers on a platform more than 100,000 people use, and worked on another
             with about a million users. Now I build for business owners and startups, with AI in my workflow every day.
           </p>
           <div className="about-links">

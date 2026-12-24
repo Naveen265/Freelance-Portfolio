@@ -28,7 +28,7 @@ const topics: Record<string, Topic> = {
     words: 'trust finish deliver complet proof prove evidence reliab confiden genuine legit scam fake fraud abandon disappear ghost halfway capab depend',
     hints: 'sure know website project believe doubt risk worry',
     say: `Fair question, so here is something you can check. Empire Constructions is live at empireconstructions.in, taken from scope to launch with its owner, and it cut a 3-hour quote to under 5 minutes. The founder, Er. Raj Kumar, wrote that the team “kept us updated throughout” and still helped after it was done. For yours, the scope, price and dates are agreed in writing and you click a working build every week, so you never have to take it on faith. ${ASK}`,
-    more: 'There is a longer record too. At Avasoft, Naveen worked on an app used by about a million people and helped cut its code from 200,000 lines to 50,000. At Zeb, Naveen led five engineers on a live platform with more than 100,000 users. And innestolabs is a registered MSME, so you can look it up on the government portal.',
+    more: 'There is a longer record too. At Avasoft, Naveen worked on an app used by about a million people and helped cut its code from 200,000 lines to 50,000. At Zeb, Naveen led frontend engineers on a live platform with more than 100,000 users. And innestolabs is a registered MSME, so you can look it up on the government portal.',
     actions: ['proof', 'whatsapp'],
   },
   unhappy: {
@@ -203,14 +203,14 @@ const topics: Record<string, Topic> = {
     exact: true,
     phrase: /(large|big|huge|enterprise|complex|high).{0,12}(project|scale|traffic|company|app|users?|system)|handle.{0,16}users|million/i,
     words: 'scal enterprise complex traffic',
-    say: 'Yes, that is where Naveen comes from. At Avasoft it was an app for about a million people across 2,000 US stores. At Zeb it was leading five frontend engineers on a rail and shipping platform with more than 100,000 users, owning its React and TypeScript architecture.',
+    say: 'Yes, that is where Naveen comes from. At Avasoft it was an app for about a million people across 2,000 US stores. At Zeb it was leading frontend engineers on a rail and shipping platform with more than 100,000 users, owning its React and TypeScript architecture.',
     actions: ['career', 'stack'],
   },
   team: {
     exact: true,
     phrase: /\b(alone|solo|by (him|her|them)sel(f|ves)|how many (people|developers|engineers|employees)|team size|who (will|would|does|is going to) (do|build|work|code|write)|one (man|person))\b/i,
     words: 'freelancer agency outsourc subcontract team employee',
-    say: 'You deal with the person writing your code. Naveen scopes the work, builds it and answers you, so nothing gets lost in between. Naveen has also led a team of five engineers at Zeb. I don’t have a headcount to quote, so ask if your project needs more hands.',
+    say: 'You deal with the person writing your code. Naveen scopes the work, builds it and answers you, so nothing gets lost in between. Naveen has also led frontend engineers at Zeb. I don’t have a headcount to quote, so ask if your project needs more hands.',
     actions: ['career', 'whatsapp'],
   },
   why: {
@@ -262,7 +262,7 @@ const topics: Record<string, Topic> = {
     exact: true,
     phrase: /full[- ]?time|notice period|open to (work|roles|jobs|offers)|(recruit|hiring) |join (our|us|my)|job (offer|role|opening)|interview/i,
     words: 'recruiter vacancy employ relocat',
-    say: 'Yes, Naveen is open to full-time engineering roles as well as client work, and can start right away. In short: 3.5 years, from Avasoft to leading five frontend engineers at Zeb, mostly React, TypeScript and Node.js. Pay and relocation are for Naveen to answer.',
+    say: 'Yes, Naveen is open to full-time engineering roles as well as client work, and can start right away. In short: 3.5 years, from Avasoft to leading frontend engineers at Zeb, mostly React, TypeScript and Node.js. Pay and relocation are for Naveen to answer.',
     actions: ['career', 'contact'],
   },
   private: {
@@ -322,7 +322,7 @@ const topics: Record<string, Topic> = {
   experience: {
     phrase: /how (many|much) (years|experience)|work(ed)? (at|for|before)|background/i,
     words: 'experience experienced career avasoft zeb years resume cv history senior',
-    say: 'Three and a half years. At Avasoft, 2023 to 2025: an app for about a million people, and a PDF export with 40% fewer errors. At Zeb, 2025 to 2026: leading five frontend engineers on a platform with more than 100,000 users. Since March 2026, client work and products as innestolabs.',
+    say: 'Three and a half years. At Avasoft, 2023 to 2025: an app for about a million people, and a PDF export with 40% fewer errors. At Zeb, 2025 to 2026: leading frontend engineers on a platform with more than 100,000 users. Since March 2026, client work and products as innestolabs.',
     actions: ['career'],
   },
   study: {
@@ -382,7 +382,7 @@ const topics: Record<string, Topic> = {
   naveen: {
     phrase: /(who|what).{0,8}(is|does) (naveen|he|she|they|your owner)( do)?\W*$|who.{0,8}naveen|about (naveen|him|her|yourself)/i,
     hints: 'naveen kennedy who owner',
-    say: 'Naveen John Kennedy is a Full Stack and Applied AI Engineer in Chennai and the founder of innestolabs. 3.5 years in: an app for about a million people at Avasoft, a team of five at Zeb, and now a live client site that cut quoting from 3 hours to under 5 minutes.',
+    say: 'Naveen John Kennedy is a Full Stack and Applied AI Engineer in Chennai and the founder of innestolabs. 3.5 years in: an app for about a million people at Avasoft, leading frontend engineers at Zeb, and now a live client site that cut quoting from 3 hours to under 5 minutes.',
     actions: ['career', 'work'],
   },
   thanks: {
@@ -422,7 +422,7 @@ const unlisted = /\b(python|django|flask|fast ?api|php|laravel|angular|vue(\.?js
 /** Plain-language explanations, each tied back to something real. */
 const terms: [RegExp, string][] = [
   [/\bfull[- ]?stack\b/i, 'Full stack means one person can build all of it: the screens, the server behind them and the database. Naveen did exactly that on Empire Constructions, from scope to launch.'],
-  [/\bfront ?-?end\b/i, 'The frontend is everything you see and touch. Naveen led five frontend engineers on it at Zeb.'],
+  [/\bfront ?-?end\b/i, 'The frontend is everything you see and touch. Naveen led frontend engineers on it at Zeb.'],
   [/\bback ?-?end\b/i, 'The backend is the part that checks, calculates and answers behind the screen. Naveen built the Node.js APIs behind Avasoft’s reports.'],
   [/\bapis?\b/i, 'An API is the agreed way two programs ask each other for things, like a waiter between your table and the kitchen. Naveen built the Node.js and Express APIs behind Avasoft’s reports.'],
   [/\bdatabases?\b/i, 'A database is where a business’s records live so they can be found again in a second. SiteLedger keeps attendance, payroll and stock in PostgreSQL.'],

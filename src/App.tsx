@@ -29,7 +29,7 @@ export default function App() {
     let live = true
     let dispose = () => {}
     const load = (src: string) => Object.assign(new Image(), { src })
-    const portrait = { human: load('/me.webp'), machine: load('/me-machine.webp'), depth: load('/me-depth.png') }
+    const portrait = { photo: load('/me.webp'), normal: load('/me-normal.webp'), eyes: load('/me-eyes.png'), depth: load('/me-depth.png') }
     fontsReady.then(() => boot.done('fonts'))
     const decoded = Promise.all(Object.values(portrait).map(image => image.decode())).finally(() => boot.done('portrait'))
     const engine = import('./gl/stage').finally(() => boot.done('three'))
