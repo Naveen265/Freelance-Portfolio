@@ -61,7 +61,7 @@ SKILLS
 
 GETTING IN TOUCH
 - The contact form at the bottom of this site, naveen.john@innestolabs.com, or WhatsApp through the button. Naveen replies within one business day.
-- A 30-minute call can be asked for in the same form, with a time that suits the visitor. Naveen confirms it by email.
+- A 30-minute call can be booked through the same form, at a time that suits the visitor.
 - The form asks for a rough budget, and "not sure yet" is a fine answer.
 `.trim()
 

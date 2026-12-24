@@ -1,6 +1,7 @@
 import { Readable } from 'node:stream'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { readable } from './readable.ts'
 
 /** Runs the Netlify function behind Nioh on the dev server too, so the chat works on localhost. */
 const nioh = (): Plugin => ({
@@ -23,5 +24,5 @@ const nioh = (): Plugin => ({
 })
 
 export default defineConfig({
-  plugins: [react(), nioh()],
+  plugins: [react(), nioh(), readable()],
 })

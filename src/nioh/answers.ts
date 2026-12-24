@@ -248,7 +248,7 @@ const topics: Record<string, Topic> = {
   call: {
     phrase: /(book|schedule|arrange|have|get on) (a |an )?(call|meeting|demo|consultation)|video call|\bmeet(ing)?\b/i,
     words: 'appointment consultation zoom calendar',
-    say: 'You can ask for a 30-minute call. Pick a time that suits you in the form and Naveen confirms it by email. A sentence about your project beforehand makes it more useful.',
+    say: 'You can book a 30-minute call. Fill in the form below and pick a time that suits you. A sentence about your project beforehand makes it more useful.',
     actions: ['call', 'whatsapp'],
   },
   start: {
