@@ -1,8 +1,8 @@
 import { calm, gsap } from '../motion'
 
 /**
- * Nioh's legs. The dog walks whatever the page offers as ground (the surname, the career timeline, the footer,
- * the bottom of the window), only where there is nothing to read or press, and does dog things in between.
+ * Nioh's legs. The dog has the bottom left corner to itself, standing on whatever the page offers there (the surname,
+ * the career timeline, the footer, the bottom of the window), and does dog things in it. It never leaves the page.
  */
 type Act = 'sit' | 'walk' | 'run' | 'sniff' | 'bow' | 'scratch' | 'sleep' | 'hop'
 type Span = [number, number]
@@ -12,7 +12,7 @@ const CELL: Partial<Record<Act, number>> = { sniff: 4, bow: 5, scratch: 6, sleep
 const SLEEPY = 22_000
 const between = (a: number, b: number) => a + Math.random() * (b - a)
 
-export function roam(el: HTMLElement) {
+export function roam(el: HTMLElement, says: HTMLElement) {
   const root = document.documentElement
   const now = () => performance.now()
   const dog = { x: 0, y: 0, act: 'sit' as Act, until: now() + 5000, target: 0, facing: -1, step: 0, placed: false }
@@ -23,6 +23,8 @@ export function roam(el: HTMLElement) {
   let size = 90
   let label = 90
   let busy = false
+  let talking = false
+  let crowded = false
   let shown = false
   let stirred = now()
   let surveyed = 0
@@ -45,10 +47,10 @@ export function roam(el: HTMLElement) {
   }
 
   /** Stretches of a strip of the window that hold no words and no controls. Coordinates are for the dog's middle. */
-  function clear(y: number, from: number, to: number): Span[] {
+  function clear(y: number, from: number, to: number, what: string): Span[] {
     const half = size * 0.58
     const taken: Span[] = []
-    document.querySelectorAll<HTMLElement>('main :is(a, button, input, select, textarea, h2, h3, p, li, dt, dd, label, small, figcaption)').forEach(n => {
+    document.querySelectorAll<HTMLElement>(what).forEach(n => {
       const r = n.getBoundingClientRect()
       if (!r.width || r.bottom < y - size || r.top > y - 2 || r.right < 0 || r.left > innerWidth) return
       if (n.closest('.hero-front, .sr-only') || !n.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return
@@ -72,36 +74,33 @@ export function roam(el: HTMLElement) {
     el.dataset.spot = atTop ? 'name' : 'page'
     size = el.offsetWidth || size
     label = el.querySelector<HTMLElement>('.nioh-label')?.offsetWidth || label
-    const race = document.querySelector('.machine')?.getBoundingClientRect()
-    // Never in the way of a game: the drive, or putting the chips back.
-    const playing = root.classList.contains('driving') || (root.classList.contains('rebuilding') && race && race.top < innerHeight / 2 && race.bottom > innerHeight / 2)
-    if (playing || busy) return show(false)
+    // Only two things put Nioh away: the race, which fills the screen, and the chat, which has the dog in it.
+    if (root.classList.contains('driving') || busy) return show(false)
 
+    const edge = phone ? 8 : 24
+    const zone: Span = [edge, edge + innerWidth * (phone ? 0.46 : 0.23)]
+    crowded = false
     if (atTop) {
-      const r = name.getBoundingClientRect()
-      ground = r.top + size * 0.03
-      // The face fills the middle, so Nioh keeps to the right-hand end of the name.
-      spans = [[r.right - r.width * 0.36, r.right - size * 0.4]]
+      ground = name.getBoundingClientRect().top + size * 0.03
+      spans = [[zone[0] + size * 0.8, zone[1] - size / 2]]
     } else {
-      let floor = innerHeight - 8
-      document.querySelectorAll('.strategy, .contact footer').forEach(n => {
+      let floor = innerHeight - (phone ? 6 : 10)
+      document.querySelectorAll(phone ? '.strategy, .contact footer, .step-tabs' : '.strategy, .contact footer, .step-tabs, .step-what > *').forEach(n => {
         const r = n.getBoundingClientRect()
-        if (r.height && r.top < floor && r.bottom > innerHeight * 0.6) floor = r.top + 2
+        if (r.height && r.top < floor && r.bottom > innerHeight * 0.6 && n.checkVisibility({ opacityProperty: true }) && Number(getComputedStyle(n.closest('.step-what') ?? n).opacity) > 0.3) floor = r.top + 2
       })
-      const edge = phone ? 4 : 24
-      spans = clear(floor, edge, innerWidth - edge)
       ground = floor
-      // Phone screens put their words and buttons at the bottom. Then the free strip is the one under the menu.
-      if (phone && !spans.length) {
-        ground = 66 + size
-        spans = clear(ground, edge, innerWidth - edge)
-      }
+      // Best is a stretch with nothing on it, then one with nothing to press, and otherwise the whole corner.
+      const press = 'a, button, input, select, textarea'
+      spans = clear(floor, ...zone, `main :is(${press}, h2, h3, p, li, dt, dd, label, small, figcaption)`)
+      crowded = !spans.length
+      if (crowded) spans = clear(floor, ...zone, `main :is(${press})`)
+      if (!spans.length) spans = [[zone[0] + size / 2, zone[1] - size / 2]]
     }
-    if (!spans.length) return show(false)
     const here = spans.find(([a, b]) => dog.x >= a && dog.x <= b)
     if (!dog.placed || !shown) {
-      const [a, b] = here ?? spans[spans.length - 1]
-      dog.x = here ? dog.x : b - (b - a) * 0.04
+      const [a, b] = here ?? spans[0]
+      dog.x = here ? dog.x : a + (b - a) * 0.1
       dog.y = ground
       dog.placed = true
       set('sit', between(3500, 6000))
@@ -159,7 +158,13 @@ export function roam(el: HTMLElement) {
         if (k === 1) { dog.y = hop.to; set('sit', between(900, 1800)) }
       } else {
         dog.y += (ground - dog.y) * Math.min(1, dt * 14)
-        if (wanted()) { if (dog.act !== 'sit') { after = undefined; set('sit') } dog.until = t + 1600 }
+        const stand = Math.min(spans[0][0] + size * 0.2, spans[0][1])
+        if (talking && Math.abs(dog.x - stand) > 3) {
+          dog.target = stand
+          if (dog.act !== 'run' && dog.act !== 'walk') set('run')
+        }
+        if (talking && Math.abs(dog.x - stand) <= 3) { if (dog.act !== 'sit') { after = undefined; set('sit') } dog.until = t + 1200 }
+        else if (!talking && wanted()) { if (dog.act !== 'sit') { after = undefined; set('sit') } dog.until = t + 1600 }
         else if (dog.act === 'walk' || dog.act === 'run') {
           const pace = size * (dog.act === 'run' ? 3.3 : 0.95)
           const left = dog.target - dog.x
@@ -178,11 +183,12 @@ export function roam(el: HTMLElement) {
     const bounce = dog.act === 'walk' || dog.act === 'run' ? Math.abs(Math.sin(dog.step * Math.PI * 0.5)) * size * (dog.act === 'run' ? 0.09 : 0.025) : 0
     el.style.transform = `translate3d(${(dog.x - size / 2).toFixed(1)}px, ${(dog.y - size - bounce).toFixed(1)}px, 0)`
     el.style.setProperty('--facing', String(dog.facing))
+    says.style.translate = `${(dog.x + size * 0.62).toFixed(1)}px calc(${(dog.y - size * 0.3).toFixed(1)}px - 100%)`
     // The label goes on whichever side has room for it, or nowhere.
     const [a, b] = spans.find(s => away(s) < 2) ?? [dog.x, dog.x]
     const left = el.dataset.spot === 'name' || dog.x - a > label * 1.02
     const right = b - dog.x > label * 1.02
-    el.dataset.side = left && (dog.x > innerWidth / 2 || !right) ? 'left' : right ? 'right' : 'none'
+    el.dataset.side = crowded ? 'none' : left && (dog.x > innerWidth / 2 || !right) ? 'left' : right ? 'right' : 'none'
   }
 
   const stir = () => { stirred = now() }
@@ -204,6 +210,21 @@ export function roam(el: HTMLElement) {
   return {
     /** While the chat is open the dog is in it, not out here. */
     away(on: boolean) { busy = on; survey() },
+    /** Stop, sit and hold still while the speech bubble is up. */
+    talk(on: boolean) { talking = on },
+    /** Whether the bubble can open here without lying over anything to read or press. In the hero it may. */
+    fits() {
+      if (!shown || dog.act === 'hop') return false
+      if (el.dataset.spot === 'name') return true
+      const left = spans[0][0] + size * 0.6
+      const bottom = ground - size * 0.3
+      const [right, top] = [left + says.offsetWidth, bottom - says.offsetHeight]
+      if (right > innerWidth - 8 || top < 90) return false
+      return ![...document.querySelectorAll<HTMLElement>('main :is(a, button, input, select, textarea, h2, h3, p, li, dt, dd, label, figcaption, canvas)')].some(n => {
+        const r = n.getBoundingClientRect()
+        return r.width && r.right > left && r.left < right && r.bottom > top - 6 && r.top < bottom && n.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+      })
+    },
     stop() {
       gsap.ticker.remove(tick)
       removeEventListener('pointermove', move)

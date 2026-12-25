@@ -4,7 +4,6 @@ import {
   PerspectiveCamera, Plane, PlaneGeometry, Raycaster, Scene, ShaderMaterial, Shape, SRGBColorSpace, Vector2, Vector3, Vector4,
 } from 'three'
 import { zones } from '../stack'
-import { buildSheets, SHEET } from './sheets'
 import { hand, KEY as KEY_HIT, view } from './view'
 
 const ORANGE = '#FF4D2E'
@@ -371,8 +370,6 @@ export function buildBoard(coarse: boolean) {
   const well = new Mesh(block(KEY.size + 0.7, KEY.size + 0.7, 0.5, 0.6), new MeshStandardMaterial({ color: '#1A1A1D', roughness: 0.5, envMapIntensity: 0.5 }))
   well.position.set(KEY.x, 0, KEY.z)
   scene.add(key, well)
-  const sheets = buildSheets((w, d, h, r) => block(w, d, h, r, 0.05), { x: KEY.x, z: KEY.z, size: KEY.size, top: TOP }, glowMap)
-  scene.add(sheets.root)
 
   // Camera stops: the key, the five zones, then everything.
   const stops = [
@@ -380,11 +377,10 @@ export function buildBoard(coarse: boolean) {
     ...boxes.map((b, i) => ({ ...b, z: i === 4 ? b.z - 4.5 : b.z, pitch: i === 4 ? 0.86 : 0.98, yaw: [-0.2, 0.16, 0.2, -0.16, 0][i] })),
     { x: 8.4, z: 10.3, w: 30, d: 22, pitch: 1.06, yaw: -0.08 },
   ]
-  /** Beside the introduction: the three sheets, turned the other way. */
+  /** Beside the introduction: the bare board, turned the other way. */
   const beside = { x: KEY.x + 0.35, z: KEY.z + 0.7, w: 9.4, d: 8.4, pitch: 0.8, yaw: 0.5 }
-  /** Where the finished screen is on the visitor's, and how big next to when it filled it. */
-  const spot = { x: 0, y: 0, scale: 1 }
-  const toScreen = new Matrix4()
+  /** Where the key is on screen, and how wide it looks. */
+  const spot = { x: 0, y: 0, size: 0.4 }
   const corner = new Vector3()
   const now = { x: 0, y: 0.3, z: 0, pitch: 1, yaw: 0, distance: 30 }
   const look = new Vector3()
@@ -575,9 +571,6 @@ export function buildBoard(coarse: boolean) {
     return Math.max(s.w / 2 / (half * across), (s.d * Math.sin(s.pitch)) / 2 / (half * down)) + (s.d * Math.cos(s.pitch)) / 2
   }
 
-  /** How much of the finished app, top to bottom, the hero looks at. */
-  const seenTall = (aspect: number) => Math.min(SHEET.d * 0.94, (SHEET.w * 0.94) / aspect)
-
   function update(time: number, dt: number, width: number, height: number, drift: { x: number; y: number }) {
     const aspect = width / height
     const wide = aspect > 0.95
@@ -597,16 +590,14 @@ export function buildBoard(coarse: boolean) {
     if (k === 0 && view.near < 1) {
       const n = view.near
       const far = distanceTo(beside, aspect, wide, false, (room - 0.08) * 0.78)
-      // It starts so close, and so square on, that the finished app is the whole screen.
-      const close = seenTall(aspect) / (2 * Math.tan((camera.fov * Math.PI) / 360))
-      const tip = pull * pull * (3 - 2 * pull)
-      const ease = (from: number, u: number, v: number) => { const m = from + (u - from) * tip; return m + (v - m) * n }
-      now.x = ease(KEY.x, beside.x, now.x)
-      now.y = ease(SHEET.top, 1.7, 0.3)
-      now.z = ease(KEY.z, beside.z, now.z)
-      now.pitch = ease(1.5, beside.pitch - drift.y * 0.05, now.pitch)
-      now.yaw = ease(0, beside.yaw + drift.x * 0.12, now.yaw)
-      now.distance = close * (far / close) ** pull * (1 - n) + now.distance * n
+      // Under the orange wall the camera is already easing back, so the board is moving when it shows.
+      const ease = (u: number, v: number) => u + (v - u) * n
+      now.x = ease(beside.x, now.x)
+      now.y = ease(1.7, 0.3)
+      now.z = ease(beside.z, now.z)
+      now.pitch = ease(beside.pitch - drift.y * 0.05 + (1 - pull) * 0.3, now.pitch)
+      now.yaw = ease(beside.yaw + drift.x * 0.12 - (1 - pull) * 0.5, now.yaw)
+      now.distance = ease(far * (0.6 + 0.4 * pull), now.distance)
     }
     look.set(now.x, now.y, now.z)
     camera.aspect = aspect
@@ -627,19 +618,20 @@ export function buildBoard(coarse: boolean) {
     key.position.y = 0.5 - Math.max(view.press, push) * 0.62
     if (view.press > 0.95 && !pressed) ripple(KEY.x, KEY.z)
     pressed = view.press > 0.95
-    // The key waits out of sight until the sheets have folded into its shape.
-    key.visible = well.visible = view.near >= 0.6 || view.part > 0
-    label.material.uniforms.uInked.value = view.part > 0 ? 1 : Math.max(0, Math.min(1, (view.near - 0.62) / 0.2))
-    sheets.update(dt, camera, drift)
-    if (view.toKey < 1) {
-      sheets.root.updateMatrixWorld(true)
-      toScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(sheets.top.matrixWorld)
-      const wideNow = corner.set(0.5, 0, 0).applyMatrix4(toScreen).x
-      const tallNow = corner.y
-      corner.set(-0.5, 0, 0).applyMatrix4(toScreen)
-      const across = Math.hypot((wideNow - corner.x) * aspect, tallNow - corner.y)
-      corner.set(0, 0, 0).applyMatrix4(toScreen)
-      Object.assign(spot, { x: corner.x, y: corner.y, scale: Math.min(1, (across * seenTall(aspect)) / (2 * SHEET.w)) })
+    // The key waits out of sight until the orange has folded up where it belongs.
+    const grown = view.part > 0 ? 1 : Math.max(0, Math.min(1, (view.near - 0.62) / 0.33))
+    key.visible = well.visible = grown > 0
+    key.scale.setScalar(Math.max(0.001, 1 + 2.4 * (grown - 1) ** 3 + 1.4 * (grown - 1) ** 2))
+    well.scale.setScalar(Math.max(0.001, grown * (2 - grown)))
+    label.material.uniforms.uInked.value = view.part > 0 ? 1 : Math.max(0, Math.min(1, (view.near - 0.74) / 0.2))
+    if (view.part === 0) {
+      corner.set(KEY.x - KEY.size / 2, 1.2, KEY.z).project(camera)
+      const from = corner.x
+      corner.set(KEY.x + KEY.size / 2, 1.2, KEY.z).project(camera)
+      spot.size = (corner.x - from) * aspect
+      corner.set(KEY.x, 1.2, KEY.z).project(camera)
+      spot.x = corner.x * aspect
+      spot.y = corner.y
     }
 
     tapAge += dt
@@ -680,5 +672,5 @@ export function buildBoard(coarse: boolean) {
     return view.part > 0 ? 0.49 + (roomAll - 0.49) * last : room + (0.49 - room) * view.near
   }
 
-  return { scene, camera, update, tidy, frame, words, spot, toScreen }
+  return { scene, camera, update, tidy, frame, words, spot }
 }

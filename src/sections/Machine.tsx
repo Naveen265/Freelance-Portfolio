@@ -19,12 +19,6 @@ export default function Machine() {
   const started = useRef(0)
   const touch = matchMedia('(pointer: coarse)').matches
 
-  // Lets Nioh know to keep out of the way.
-  useEffect(() => {
-    document.documentElement.classList.toggle('rebuilding', rebuilt === 0)
-    return () => document.documentElement.classList.remove('rebuilding')
-  }, [rebuilt])
-
   const root = useScene<HTMLElement>(el => {
     const about = el.querySelector<HTMLElement>('.about')!
     const split = new SplitText(about.querySelector('h2'), { type: 'lines', mask: 'lines' })
@@ -40,9 +34,9 @@ export default function Machine() {
       scrollTrigger: { trigger: el, start: 'top top', end: 'bottom bottom', scrub: 0.6 },
     })
     trigger.current = tl.scrollTrigger
-    tl.fromTo('.scene-stage', { '--shade': 0 }, { '--shade': 1, duration: 0.02 }, 0)
-      .to(about, { opacity: 0, y: -50, duration: 0.025 }, 0.195)
-      .to(view, { near: 1, duration: 0.055, ease: 'power2.inOut' }, 0.2)
+    tl.fromTo('.scene-stage', { '--shade': 0 }, { '--shade': 1, duration: 0.02 }, 0.24)
+      .to(about, { opacity: 0, y: -50, duration: 0.025 }, 0.18)
+      .to(view, { near: 1, duration: 0.08, ease: 'power1.inOut' }, 0.185)
       .to(view, { press: 1, duration: 0.022, ease: 'power2.in' }, FIRST + 0.045)
       .to(view, { press: 0, duration: 0.02, ease: 'power2.out' }, FIRST + 0.075)
       .fromTo([tabBar, '.step-what'], { opacity: 0 }, { opacity: 1, duration: 0.02 }, FIRST + EACH - 0.01)
@@ -75,7 +69,7 @@ export default function Machine() {
     gsap.ticker.add(follow)
     const undo = [
       () => gsap.ticker.remove(follow),
-      reach(tl, about, 0, 0.2, () => 0.05),
+      reach(tl, about, 0, 0.185, () => 0.05),
       reach(tl, cards[STEPS - 1], LAST + 0.01, 0.98, () => middle(STEPS - 1)),
       reach(tl, tabBar, FIRST + EACH - 0.01, 0.98, t => middle(Math.max(0, tabs.indexOf(t as HTMLElement)) + 1)),
     ]
@@ -97,10 +91,8 @@ export default function Machine() {
     // Swiping scrolls on a phone, so chips can only be picked up there once the whole board is in view.
     const canGrab = (type: string) => type !== 'touch' || view.part > 5.9
 
-    let lift = 0
     const move = (e: PointerEvent) => {
       place(e)
-      hand.over = e.pointerType !== 'touch' && onPage(e)
       if (hand.held >= 0) return
       if (e.pointerType === 'touch') return
       const over = onPage(e) ? hand.hit(hand.x, hand.y) : -1
@@ -110,10 +102,6 @@ export default function Machine() {
     const down = (e: PointerEvent) => {
       if (e.button || !onPage(e)) return
       place(e)
-      // A finger can't hover, so a tap on a sheet holds it out for a while.
-      hand.over = true
-      clearTimeout(lift)
-      if (e.pointerType === 'touch') lift = window.setTimeout(() => { hand.over = false }, 3200)
       const over = hand.hit(hand.x, hand.y)
       if (over >= 0) pickChip(over)
       if (over === KEY || (over >= 0 && canGrab(e.pointerType))) hand.grab(over)
@@ -135,14 +123,10 @@ export default function Machine() {
       if (e.touches.length === 1 && onPage(e) && canGrab('touch') && hand.hit(t.clientX / innerWidth, t.clientY / innerHeight) >= 0) e.preventDefault()
     }
     const show = () => setPicked(hand.chip)
-    const gone = () => { hand.over = false; hand.sheet = -1 }
-    // The word lights up with its sheet.
+    // The word lights up with what the orange behind the portrait is doing.
     // SplitText leaves copies of the words behind, so they are found by number, not by order.
     const say = (e: Event) => el.querySelectorAll<HTMLElement>('.does').forEach(word => { word.dataset.on = String(Number(word.dataset.sheet) === (e as CustomEvent<number>).detail) })
-    const point = (e: PointerEvent) => { hand.sheet = Number((e.target as Element).closest<HTMLElement>('.does')?.dataset.sheet ?? -1) }
-    el.addEventListener('pointerover', point)
     addEventListener('sheet', say)
-    el.addEventListener('pointerleave', gone)
     const count = () => {
       setLoose(chips.length - hand.plugged)
       if (hand.plugged === chips.length && started.current) {
@@ -159,10 +143,7 @@ export default function Machine() {
     el.addEventListener('click', tap)
     el.addEventListener('touchstart', hold, { passive: false })
     return () => {
-      clearTimeout(lift)
       removeEventListener('sheet', say)
-      el.removeEventListener('pointerleave', gone)
-      el.removeEventListener('pointerover', point)
       removeEventListener('chip', show)
       removeEventListener('plugged', count)
       el.removeEventListener('pointermove', move)
@@ -196,16 +177,17 @@ export default function Machine() {
       <div className="scene-stage">
         <div className="about">
           <h2>
+            Hi, I’m Naveen.<br />
             I {['design', 'build', 'ship'].map((word, i) => (
               <Fragment key={word}>
                 {['', ', ', ' and '][i]}
                 <span className="does" data-sheet={i}>{word}</span>
               </Fragment>
-            ))} web apps people rely on every day.
+            ))} your <span className="together">project myself.</span>
           </h2>
           <p>
-            In 3.5 years I’ve led frontend engineers on a platform more than 100,000 people use, and worked on another
-            with about a million users. Now I build for business owners and startups, with AI in my workflow every day.
+            I’m a full stack and AI engineer in Chennai. I’ve led frontend engineers on a platform more than 100,000
+            people use. Now I run my own studio, so the person you see here is the one you’ll talk to.
           </p>
           <div className="about-links">
             <a className="button" href="#work">See the work</a>

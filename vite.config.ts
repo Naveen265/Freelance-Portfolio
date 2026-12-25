@@ -23,6 +23,16 @@ const nioh = (): Plugin => ({
   },
 })
 
+/** The 3D scene is drawn once, when the page loads, so an open tab has to reload to show a change to it. */
+const redraw = (): Plugin => ({
+  name: 'redraw-scene',
+  handleHotUpdate({ file, server }) {
+    if (!file.includes('/src/gl/')) return
+    server.ws.send({ type: 'full-reload' })
+    return []
+  },
+})
+
 export default defineConfig({
-  plugins: [react(), nioh(), readable()],
+  plugins: [react(), nioh(), readable(), redraw()],
 })

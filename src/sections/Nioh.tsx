@@ -3,6 +3,7 @@ import { calm, scroller } from '../motion'
 import { ask, type Turn } from '../nioh/ask'
 import { actions, links, starters, type Action } from '../nioh/facts'
 import { roam } from '../nioh/roam'
+import { tour, whereabouts, type Stop } from '../nioh/tour'
 import { canListen, canSpeak, dictate, speaker, warmUp, type Dictation, type Hearing } from '../nioh/voice'
 
 type Mood = 'idle' | 'listening' | 'thinking' | 'talking'
@@ -71,7 +72,14 @@ export default function Nioh() {
   const [aloud, setAloud] = useState(false)
   const [note, setNote] = useState('')
 
+  /** The speech bubble: which part of the page it is about, which line it is at, and whether it is showing. */
+  const [tip, setTip] = useState<{ at: Stop; line: number; on: boolean }>({ at: 'top', line: 0, on: false })
+  const line = tour[tip.at][tip.line]
+
   const button = useRef<HTMLButtonElement>(null)
+  const says = useRef<HTMLDivElement>(null)
+  const quiet = useRef(false)
+  const heard = useRef(new Set<Stop>())
   const panel = useRef<HTMLDivElement>(null)
   const log = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -170,10 +178,55 @@ export default function Nioh() {
   }, [mood])
 
   useEffect(() => {
-    const walk = legs.current = roam(button.current!)
+    const walk = legs.current = roam(button.current!, says.current!)
     return walk.stop
   }, [])
   useEffect(() => legs.current?.away(open), [open])
+
+  // A few lines about Naveen in each part of the page, once, and then the bubble goes. Closing it means no more of them.
+  useEffect(() => {
+    if (open) return setTip(t => ({ ...t, on: false }))
+    const seen = heard.current
+    const each = 4200
+    let at: Stop = 'top'
+    let on = false
+    let line = 0
+    let since = Date.now()
+    const show = (next: boolean) => {
+      on = next
+      since = Date.now()
+      legs.current?.talk(on)
+      setTip({ at, line, on })
+    }
+    const timer = setInterval(() => {
+      if (!document.documentElement.classList.contains('is-ready') || document.hidden) return
+      const here = whereabouts()
+      if (on) {
+        const busy = says.current!.matches(':hover, :focus-within')
+        if (here !== at || quiet.current) return show(false)
+        // Something slid under it. If nobody has had time to read it, it may come back once there is room.
+        if (at !== 'top' && !busy && !legs.current?.fits()) {
+          if (line === 0) seen.delete(at)
+          return show(false)
+        }
+        if (busy) since = Math.max(since, Date.now() - each + 1500)
+        if (Date.now() - since < each) return
+        if (line === tour[at].length - 1) return show(false)
+        line++
+        return show(true)
+      }
+      if (!here || quiet.current || seen.has(here)) { at = here ?? at; since = Date.now(); return }
+      if (here !== at || line) { at = here; line = 0; since = Date.now(); return setTip({ at, line, on }) }
+      if (Date.now() - since > 700 && legs.current?.fits()) { seen.add(at); show(true) }
+    }, 300)
+    return () => { clearInterval(timer); legs.current?.talk(false) }
+  }, [open])
+  const hushTip = () => {
+    quiet.current = true
+    legs.current?.talk(false)
+    setTip(t => ({ ...t, on: false }))
+    button.current?.focus({ preventScroll: true })
+  }
 
   useEffect(() => {
     if (!open) return
@@ -228,7 +281,7 @@ export default function Nioh() {
   return (
     <>
       <button
-        className="nioh-call" type="button" ref={button} data-act="sit" data-away="true"
+        className="nioh-call" type="button" ref={button} data-act="sit" data-away="true" data-says={tip.on}
         aria-haspopup="dialog" aria-label="Ask Nioh, Naveen’s dog and AI assistant"
         onClick={() => { warmUp(); setOpen(true) }}
       >
@@ -237,6 +290,14 @@ export default function Nioh() {
         <span className="nioh-pose" />
         <span className="nioh-zzz" aria-hidden="true"><i>z</i><i>z</i><i>z</i></span>
       </button>
+
+      <div className="nioh-says" ref={says} data-on={tip.on} role="note" aria-label="Nioh says">
+        <p key={line.say}><span className="nioh-long">{line.say}</span><span className="nioh-brief">{line.brief}</span></p>
+        <button className="nioh-more" type="button" onClick={() => { warmUp(); setOpen(true); void send(line.ask) }}>{line.link}</button>
+        <button className="nioh-hush" type="button" aria-label="Close, and stop these messages" onClick={hushTip}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6.5 6.5 11 11M17.5 6.5l-11 11" /></svg>
+        </button>
+      </div>
 
       {open && (
         <div className="nioh" role="dialog" aria-label="Chat with Nioh" tabIndex={-1} ref={panel} data-lenis-prevent>

@@ -92,8 +92,8 @@ export default function Nav() {
       ScrollTrigger.create({
         trigger: el,
         start: el.id === 'studio' ? 'top 22%' : 'top 40px',
-        // The orange has cleared the top of the screen before the hero itself has.
-        end: el.id === 'top' ? () => (el.offsetHeight - innerHeight) * 0.78 : 'bottom 40px',
+        // The arrows reach the logo well before the hero has left.
+        end: el.id === 'top' ? () => (el.offsetHeight - innerHeight) * (innerWidth > 860 ? 0.54 : 0.68) : 'bottom 40px',
         onToggle: self => {
           if (self.isActive) setTone(el.dataset.tone!)
           else if (el.id === 'top' && self.direction > 0) setTone('dark')
@@ -110,6 +110,9 @@ export default function Nav() {
   }, [open])
 
   return (
+    <>
+    {/* iPhones colour the strip behind the clock like whatever is fixed at the very top of the page. */}
+    <div className="clock" data-on={open ? 'dark' : tone} aria-hidden="true" />
     <header className="nav" data-on={open ? 'dark' : tone} data-open={open}>
       <a className="nav-home" href="#top" aria-label="Naveen John Kennedy, back to top">
         <Mark />
@@ -125,5 +128,6 @@ export default function Nav() {
         {open ? 'Close' : 'Menu'}
       </button>
     </header>
+    </>
   )
 }
