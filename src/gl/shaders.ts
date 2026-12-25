@@ -9,7 +9,10 @@ float fbm(vec2 p){ return vnoise(p) * 0.55 + vnoise(p * 2.1) * 0.3 + vnoise(p * 
 float dissolveAt(vec2 uv){ return clamp(fbm(uv * vec2(9.0, 6.0)) * 0.7 + (1.0 - uv.y) * 0.3, 0.02, 0.98); }
 `
 
-/** The portrait is a mosaic of the logo's chevron: it assembles on load and loosens on scroll. */
+/**
+ * The portrait is a mosaic of the logo's chevron: it assembles on load and loosens on scroll.
+ * The photo itself never moves with the pointer: that warps the face.
+ */
 export const portraitVertex = /* glsl */ `
 attribute vec3 aCenter;
 attribute vec2 aSeed;
@@ -56,10 +59,6 @@ void main(){
 
 export const portraitFragment = /* glsl */ `
 uniform sampler2D uPhoto;
-uniform sampler2D uNormal;
-uniform sampler2D uEyes; // whites above, irises below, cut from this same picture
-uniform vec4 uLook; // how far each iris has moved, in the picture's pixels
-uniform vec3 uLight; // where the visitor's lamp is, in the portrait's own space, and how bright
 uniform vec3 uEdge;
 uniform float uGone;
 varying vec2 vUv;
@@ -75,18 +74,7 @@ void main(){
     if (photo.a < 0.5) discard;
     gl_FragColor = vec4(uEdge * min(vShade, 1.0), 1.0);
   } else {
-    vec2 px = vec2(vUv.x * 1920.0, (1.0 - vUv.y) * 1280.0) - vec2(775.0, 540.0);
-    if (px.x > 0.0 && px.y > 0.0 && px.x < 370.0 && px.y < 80.0) {
-      vec4 white = texture2D(uEyes, vec2(px.x / 370.0, 1.0 - px.y / 160.0));
-      vec2 from = px - (px.x < 185.0 ? uLook.xy : uLook.zw);
-      vec4 iris = texture2D(uEyes, vec2(from.x / 370.0, 0.5 - clamp(from.y, 1.0, 79.0) / 160.0));
-      photo.rgb = photo.rgb * (1.0 - white.a) + iris.rgb * white.a + white.rgb * (1.0 - iris.a);
-    }
-    vec3 n = normalize(texture2D(uNormal, vUv).rgb * 2.0 - 1.0);
-    vec3 to = vec3(uLight.xy - (vUv - 0.5) * vec2(1.5, 1.0), 0.3);
-    float d = length(to);
-    float lit = max(dot(n, to / d), 0.0) / (1.0 + d * d * 4.5);
-    gl_FragColor = vec4(photo.rgb * 1.05 * vShade * mix(1.0, 0.82 + lit * 0.56, uLight.z), photo.a);
+    gl_FragColor = vec4(photo.rgb * vShade, photo.a);
   }
 }`
 
@@ -144,6 +132,67 @@ void main(){
   // Hard switch: fading orange into white would pass through pink.
   if (ring > 0.32 || sweep * uRest > 0.4) ink = uSpark;
   gl_FragColor = vec4(ink * shape, shape);
+}`
+
+/**
+ * The hero's orange wall. It is tiled with the logo's arrow, and comes apart into them as it draws back to a panel
+ * with an arrow's point behind the portrait, and later to the square of the key.
+ */
+export const wallFragment = /* glsl */ `
+uniform float uAspect;
+uniform float uRows;   // arrows to one unit of height
+uniform float uPixel;
+uniform float uTime;
+uniform vec4 uBox;     // the panel: left, bottom, right, top
+uniform vec2 uTip;     // height of the point, and how steeply the side runs back from it
+uniform float uLevel;  // how far past its edge the wall still reaches
+uniform float uBand;   // how wide the stretch of loose arrows is
+uniform float uWords;  // left of this are words
+uniform float uKeep;   // how strictly to keep off them
+uniform float uOutline;
+uniform float uLoose;
+varying vec2 vUv;
+${noise}
+float both(float a, float b){ float k = clamp(0.5 + 0.5 * (a - b) / 0.05, 0.0, 1.0); return mix(b, a, k) + 0.05 * k * (1.0 - k); }
+float panel(vec2 p){
+  float side = (uBox.x + uTip.y * abs(p.y - uTip.x) - p.x) / sqrt(1.0 + uTip.y * uTip.y);
+  return both(both(side, p.y - uBox.w), max(p.x - uBox.z, uBox.y - p.y));
+}
+void main(){
+  vec2 p = (vUv * 2.0 - 1.0) * vec2(uAspect, 1.0);
+  vec2 g = p * uRows;
+  float fy = fract(g.y) - 0.5;
+  float along = g.x - 0.66 * abs(fy);
+  vec2 cell = vec2(floor(along), floor(g.y));
+  float lx = along - cell.x - 0.5;
+  vec2 centre = (cell + vec2(0.66, 0.5)) / uRows;
+  float seed = hash(cell);
+  vec2 at = centre / vec2(uAspect, 1.0) * 0.5 + 0.5;
+
+  float d = panel(p);
+  float inside = 1.0 - smoothstep(-uPixel, uPixel, d - uLevel + uBand);
+  // Past the edge the arrows shrink away with distance, and breathe a little.
+  float size = (uLevel - panel(centre)) / max(uBand, 0.001) - seed * 0.25;
+  size += 0.07 * sin(uTime * 1.3 + seed * 6.3 + centre.x * 4.0) * uKeep * step(0.02, size);
+  size = clamp(size, 0.0, 1.0) * smoothstep(0.0, 0.12, uBand);
+  size *= mix(1.0, smoothstep(uWords, uWords + 0.04, at.x), uKeep);
+  size = mix(size, 1.0 - uLoose * (0.12 + 0.16 * seed), inside);
+
+  float aa = uPixel * uRows;
+  float tile = 1.0;
+  if (size < 0.985) {
+    float m = max((abs(lx) - 0.5 * size * size) / 1.2, abs(fy) - 0.5 * size);
+    tile = 1.0 - smoothstep(-aa, aa, m);
+  }
+  // Drawn, not built yet: every arrow gets a thin dark outline.
+  float rim = max((abs(lx) - 0.41) / 1.2, abs(fy) - 0.42);
+  tile *= 1.0 - (1.0 - smoothstep(0.014, 0.014 + aa * 1.5, abs(rim))) * uOutline * inside;
+  tile *= step(0.02, size);
+  // Nothing above the panel's top edge, where the menu is. The edge slides down into place, so nothing is half faded.
+  tile *= 1.0 - smoothstep(-uPixel, uPixel, p.y - uBox.w - (1.0 - uKeep) * 0.5);
+  // A few off-white ones, as in the hero. A hard switch, since a fade would pass through pink.
+  vec3 ink = seed > 0.93 && size < 0.8 && inside < 0.5 ? vec3(0.961, 0.961, 0.941) : vec3(1.0, 0.302, 0.18);
+  gl_FragColor = vec4(ink * tile, tile);
 }`
 
 export const trailVertex = /* glsl */ `

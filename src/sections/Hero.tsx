@@ -78,8 +78,8 @@ export default function Hero() {
       scrollTrigger: { trigger: el, start: 'top top', end: 'bottom 45%', scrub: 0.6 },
     })
       .to(view, { push: 1, duration: 1 }, 0)
-      // The orange screen turns out to be a finished app, and the portrait becomes what is on it.
-      .to(view, { pull: 1, duration: 0.68, ease: 'power2.inOut' }, 0.32)
+      // The orange comes apart into arrows and closes up as one, and the portrait goes along with it.
+      .to(view, { pull: 1, duration: 0.84, ease: 'none' }, 0.16)
       .to(view, { toKey: 1, duration: 0.66, ease: 'power1.inOut' }, 0.24)
       .to(backLetters, { yPercent: -260, duration: 0.28, stagger: { each: 0.02, from: 'center' }, ease: 'power2.in' }, 0)
       .to(frontLetters, {
@@ -88,8 +88,8 @@ export default function Hero() {
       }, 0)
       .to('.hero-side', { autoAlpha: 0, y: -60, duration: 0.14 }, 0)
       // The dark behind those words goes with them, or it would slide up over the next scene.
-      .fromTo('.hero-stage', { '--dark': 1 }, { '--dark': 0, duration: 0.18 }, 0.12)
-      .to(view, { toBlack: 1, duration: 0.05 }, 0.5)
+      .fromTo('.hero-stage', { '--dark': 1 }, { '--dark': 0, duration: 0.12 }, 0.18)
+      .to(view, { toBlack: 1, duration: 0.05 }, 0.41)
 
     return () => {
       removeEventListener('resize', fit)
@@ -122,7 +122,7 @@ export default function Hero() {
       <section className="hero" id="top" data-tone="orange" ref={root}>
         <div className="hero-stage">
           <h1 className="sr-only">Naveen John Kennedy, Full Stack and Applied AI Engineer, founder of innestolabs</h1>
-          <img className="hero-still" src="/me.webp" alt="" />
+          <img className="hero-still" src="/naveen.webp" alt="" />
           <div className="hero-side hero-left">
             <p>Based in Chennai, founder of innestolabs. In love with fast cars and clean code.</p>
           </div>
